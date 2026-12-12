@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/c926694/Forgedata/backend/internal/query"
+	"github.com/c926694/Forgedata/backend/internal/retrieval"
 	"github.com/google/uuid"
 	"strings"
 	"time"
@@ -25,7 +26,7 @@ type verdict struct {
 }
 
 func (r *execution) input(question string) Data {
-	return Data{"question": question, "source": "retail_lines", "columns": query.Columns, "metrics": query.Metrics, "today": time.Now().Format(time.DateOnly), "previous": Data{"history": r.history}, "editor": r.Editor}
+	return Data{"question": question, "matches": r.matches, "source": "retail_lines", "columns": query.Columns, "metrics": query.Metrics, "today": time.Now().Format(time.DateOnly), "previous": Data{"history": r.history}, "editor": r.Editor}
 }
 func (r *execution) execute(ctx context.Context) (Result, error) {
 	r.event("context", Data{"status": "success", "datasetId": r.DatasetID})
@@ -41,6 +42,14 @@ func (r *execution) execute(ctx context.Context) (Result, error) {
 	r.route = intent.Action
 	r.event("intent.recognized", Data{"action": r.route, "relation": intent.Relation})
 	r.event("route.selected", Data{"route": r.route})
+	if r.route == "query" || r.route == "analysis" || r.route == "generate_sql" {
+		matches, err := retrieval.Search(ctx, r.scope, r.Question)
+		if err != nil {
+			return Result{}, err
+		}
+		r.matches = matches
+		r.event("recall_candidates", Data{"metrics": matches.Metrics, "fields": matches.Fields, "values": matches.Values})
+	}
 	switch r.route {
 	case "direct":
 		return Result{Message: intent.Message}, nil

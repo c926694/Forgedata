@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/c926694/Forgedata/backend/internal/platform"
+	"github.com/c926694/Forgedata/backend/internal/retrieval"
 	"github.com/hibiken/asynq"
 	"github.com/jmoiron/sqlx"
 	"io"
@@ -90,6 +91,9 @@ func (w Worker) publish(ctx context.Context, id, dataset string) error {
 	}
 	if total == 0 {
 		return errors.New("没有交易数据")
+	}
+	if err := retrieval.Values(ctx, w.DB, id); err != nil {
+		return err
 	}
 	tx, err := w.DB.BeginTxx(ctx, nil)
 	if err != nil {

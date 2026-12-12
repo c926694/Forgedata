@@ -21,6 +21,38 @@ services:
     ports: ["127.0.0.1:26479:6379"]
     volumes:
       - redis:/data
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.4
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+    ports: ["127.0.0.1:24200:9200"]
+    volumes: ["elasticsearch:/usr/share/elasticsearch/data"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=2s"]
+      interval: 5s
+      retries: 24
+  milvus:
+    image: milvusdb/milvus:v2.6.8
+    command: [milvus, run, standalone]
+    environment:
+      DEPLOY_MODE: STANDALONE
+      ETCD_USE_EMBED: "true"
+      ETCD_DATA_DIR: /var/lib/milvus/etcd
+      ETCD_CONFIG_PATH: /milvus/configs/embedEtcd.yaml
+      COMMON_STORAGETYPE: local
+    security_opt: ["seccomp:unconfined"]
+    volumes:
+      - milvus:/var/lib/milvus
+      - ./milvus-etcd.yml:/milvus/configs/embedEtcd.yaml:ro
+    ports: ["127.0.0.1:24530:19530"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9091/healthz"]
+      interval: 5s
+      retries: 30
 volumes:
+  milvus:
+  elasticsearch:
   mysql:
   redis:

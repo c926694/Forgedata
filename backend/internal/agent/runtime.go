@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/c926694/Forgedata/backend/internal/identity"
 	"github.com/c926694/Forgedata/backend/internal/query"
+	"github.com/c926694/Forgedata/backend/internal/retrieval"
 	"github.com/google/uuid"
 	"log/slog"
 	"sync"
@@ -57,6 +58,7 @@ type execution struct {
 	Request
 	scope    query.Scope
 	history  []Turn
+	matches  retrieval.Matches
 	id       string
 	route    string
 	events   []Event
