@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: Forgedata
+    folder: Forgedata
+    type: file
+    options:
+      path: /var/lib/forgedata/dashboards

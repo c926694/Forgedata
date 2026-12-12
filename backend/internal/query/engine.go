@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/c926694/Forgedata/backend/internal/identity"
+	"github.com/c926694/Forgedata/backend/internal/monitoring"
 	"github.com/c926694/Forgedata/backend/internal/platform"
 	"github.com/jmoiron/sqlx"
 	"github.com/pingcap/tidb/pkg/parser"
@@ -154,6 +155,7 @@ func (e Engine) run(ctx context.Context, s Scope, q string, args []any, start ti
 			return t, err
 		}
 		t.Cached = true
+		monitoring.Queries.WithLabelValues("true").Inc()
 		t.Elapsed = time.Since(start).Milliseconds()
 		return t, nil
 	}
@@ -161,6 +163,7 @@ func (e Engine) run(ctx context.Context, s Scope, q string, args []any, start ti
 		return t, err
 	}
 	rows, err := e.DB.Reader.QueryxContext(ctx, q, args...)
+	monitoring.Queries.WithLabelValues("false").Inc()
 	if err != nil {
 		return t, err
 	}

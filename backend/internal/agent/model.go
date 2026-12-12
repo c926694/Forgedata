@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/adrg/frontmatter"
+	"github.com/c926694/Forgedata/backend/internal/monitoring"
 	"github.com/c926694/Forgedata/backend/internal/platform"
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
@@ -104,6 +105,8 @@ func (r *execution) predict(ctx context.Context, action, instruction string, inp
 	if len(response.Choices) == 0 {
 		return errors.New("模型未返回回答")
 	}
+	monitoring.Tokens.WithLabelValues("input").Add(float64(response.Usage.PromptTokens))
+	monitoring.Tokens.WithLabelValues("output").Add(float64(response.Usage.CompletionTokens))
 	r.event("model_usage", Data{"operation": action, "model": r.Model.name, "inputTokens": response.Usage.PromptTokens, "outputTokens": response.Usage.CompletionTokens})
 	if err = json.Unmarshal([]byte(response.Choices[0].Message.Content), out); err != nil {
 		return err

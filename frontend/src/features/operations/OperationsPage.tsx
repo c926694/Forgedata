@@ -14,7 +14,7 @@ export function Operations({ api, admin, datasets, inspect }: { api: Api; admin:
   const [error, setError] = useState<string>();
   const report = evaluation.data?.find((entry) => entry.id === reportId);
   const published = datasets.filter((dataset) => dataset.active_batch);
-  const grafanaUrl = import.meta.env.VITE_GRAFANA_URL || 'http://localhost:23000';
+  const grafanaUrl = import.meta.env.VITE_GRAFANA_URL || 'http://localhost:24000';
   async function evaluate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const element = event.currentTarget;

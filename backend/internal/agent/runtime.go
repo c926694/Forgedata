@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/c926694/Forgedata/backend/internal/identity"
+	"github.com/c926694/Forgedata/backend/internal/monitoring"
 	"github.com/c926694/Forgedata/backend/internal/query"
 	"github.com/c926694/Forgedata/backend/internal/retrieval"
 	"github.com/google/uuid"
@@ -130,6 +131,7 @@ func (rt *Runtime) Run(parent context.Context, p identity.Principal, req Request
 		result.Status = "succeeded"
 	}
 	r.event("run."+result.Status, Data{"runId": r.id})
+	monitoring.Runs.WithLabelValues(result.Status).Inc()
 	// 取消后仍需保存最终状态。
 	save, stop := context.WithTimeout(context.WithoutCancel(parent), 5*time.Second)
 	defer stop()

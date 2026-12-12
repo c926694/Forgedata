@@ -1,0 +1,96 @@
+{
+  "uid": "forgedata-go",
+  "title": "Forgedata 问数服务",
+  "schemaVersion": 39,
+  "refresh": "10s",
+  "panels": [
+    {
+      "title": "服务可用性",
+      "type": "timeseries",
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "forgedata-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "up{job=~\"forgedata-.+\"}",
+          "legendFormat": "{{job}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "title": "Agent 执行次数",
+      "type": "timeseries",
+      "id": 2,
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "forgedata-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by(status) (forgedata_runs_total)",
+          "legendFormat": "{{status}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "title": "模型用量",
+      "type": "timeseries",
+      "id": 3,
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "forgedata-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by(direction) (forgedata_model_tokens_total)",
+          "legendFormat": "{{direction}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "title": "查询缓存",
+      "type": "timeseries",
+      "id": 4,
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "forgedata-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by(hit) (forgedata_queries_total)",
+          "legendFormat": "命中 {{hit}}",
+          "refId": "A"
+        }
+      ]
+    }
+  ]
+}

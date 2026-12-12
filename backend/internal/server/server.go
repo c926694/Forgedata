@@ -9,6 +9,7 @@ import (
 	"github.com/c926694/Forgedata/backend/internal/query"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"log/slog"
 	"net/http"
 	"time"
@@ -54,6 +55,7 @@ func (s *Server) Router() *gin.Engine {
 	r.ContextWithFallback = true
 	r.Use(gin.Recovery())
 	r.SetTrustedProxies(nil)
+	r.GET("/metrics", gin.WrapH(promhttp.Handler()))
 	r.GET("/health", func(c *gin.Context) {
 		if !failed(c, s.App.PingContext(c)) {
 			c.JSON(200, gin.H{"status": "ok"})

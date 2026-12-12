@@ -6,12 +6,15 @@ import (
 	"github.com/c926694/Forgedata/backend/internal/platform"
 	"github.com/c926694/Forgedata/backend/internal/retrieval"
 	"github.com/hibiken/asynq"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"log"
+	"net/http"
 )
 
 func main() {
 	d := platform.Open()
 	defer d.Close()
+	go func() { log.Fatal(http.ListenAndServe("127.0.0.1:24101", promhttp.Handler())) }()
 	if err := retrieval.Catalog(context.Background()); err != nil {
 		log.Fatal(err)
 	}
