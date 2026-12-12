@@ -1,0 +1,8 @@
+/docs/private/
+node_modules/
+dist/
+.env
+.local/
+playwright-report/
+test-results/
+/Agent改造方案.md

@@ -1,0 +1,33 @@
+{
+  "name": "forgedata",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "vite frontend --config frontend/vite.config.ts",
+    "build": "vite build frontend --config frontend/vite.config.ts",
+    "typecheck": "tsc -p frontend/tsconfig.json"
+  },
+  "dependencies": {
+    "diff": "^9.0.0",
+    "eventsource-parser": "^4.1.3",
+    "lucide-react": "^1.89.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sql-formatter": "^15.10.0",
+    "sql.js": "^1.17.0",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/sql.js": "^1.16.1",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "5.9",
+    "vite": "^8.4.2"
+  }
+}
