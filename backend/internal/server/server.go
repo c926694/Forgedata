@@ -66,6 +66,7 @@ func (s *Server) Router() *gin.Engine {
 	api.Use(s.authenticate)
 	api.GET("/profile", func(c *gin.Context) { c.JSON(200, c.MustGet("profile")) })
 	api.Use(s.authorize)
+	s.queryRoutes(api)
 	api.GET("/datasets", s.datasets)
 	api.POST("/admin/datasets", admin, s.newDataset)
 	api.GET("/admin/datasets/:id", admin, s.detail)

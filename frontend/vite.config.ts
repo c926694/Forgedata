@@ -6,12 +6,12 @@ export default defineConfig({
   plugins: [react()],
   build: { outDir: resolve('dist/frontend'), emptyOutDir: true },
   server: {
-    host: '127.0.0.1', port: 23110,
+    host: '127.0.0.1', port: 24110,
     proxy: Object.fromEntries(['/api', '/health'].map((path) => [path, {
-      target: 'http://127.0.0.1:23100',
+      target: 'http://127.0.0.1:24100',
       configure(proxy) {
         proxy.on('proxyReq', (request) => {
-          if (request.hasHeader('origin')) request.setHeader('Origin', 'http://localhost:23100');
+          if (request.hasHeader('origin')) request.setHeader('Origin', 'http://localhost:24100');
         });
       },
     }])),

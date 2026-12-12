@@ -53,7 +53,7 @@ export function SourceEditor(
           break;
         }
         case '格式化':
-          setSql((await import('sql-formatter')).format(sql, { language: 'postgresql' }));
+          setSql((await import('sql-formatter')).format(sql, { language: 'mysql' }));
           break;
         case '保存查询':
           await api('/sql/scripts', { method: 'POST', body: { ...body, name: title } });
@@ -135,7 +135,7 @@ export function SourceEditor(
           ))}
         </details>
       </aside>
-      <Panel title='PostgreSQL'>
+      <Panel title='MySQL'>
         <div className='studio'>
           <input aria-label='查询名称' value={title} onChange={(event) => setTitle(event.target.value)} />
           <textarea
