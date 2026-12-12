@@ -5,6 +5,7 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/c926694/Forgedata/backend/internal/agent"
 	"github.com/c926694/Forgedata/backend/internal/identity"
 	"github.com/c926694/Forgedata/backend/internal/platform"
 	"github.com/joho/godotenv"
@@ -20,7 +21,11 @@ func TestSession(t *testing.T) {
 	}
 	d := platform.Open()
 	defer d.Close()
-	s := New(d)
+	model, err := agent.NewModel("../../../skills")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(d, model)
 	if err := s.Auth.Bootstrap(t.Context()); err != nil {
 		t.Fatal(err)
 	}

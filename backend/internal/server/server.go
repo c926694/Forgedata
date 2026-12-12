@@ -3,8 +3,10 @@ package server
 import (
 	"database/sql"
 	"errors"
+	"github.com/c926694/Forgedata/backend/internal/agent"
 	"github.com/c926694/Forgedata/backend/internal/identity"
 	"github.com/c926694/Forgedata/backend/internal/platform"
+	"github.com/c926694/Forgedata/backend/internal/query"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"log/slog"
@@ -14,10 +16,13 @@ import (
 
 type Server struct {
 	*platform.DB
-	Auth identity.Store
+	Auth  identity.Store
+	Agent *agent.Runtime
 }
 
-func New(d *platform.DB) *Server { return &Server{d, identity.Store{DB: d.App}} }
+func New(d *platform.DB, model *agent.Model) *Server {
+	return &Server{d, identity.Store{DB: d.App}, &agent.Runtime{Engine: query.Engine{DB: d}, Model: model}}
+}
 
 const cookie = "forgedata_go"
 
@@ -67,6 +72,7 @@ func (s *Server) Router() *gin.Engine {
 	api.GET("/profile", func(c *gin.Context) { c.JSON(200, c.MustGet("profile")) })
 	api.Use(s.authorize)
 	s.queryRoutes(api)
+	s.agentRoutes(api)
 	api.GET("/datasets", s.datasets)
 	api.POST("/admin/datasets", admin, s.newDataset)
 	api.GET("/admin/datasets/:id", admin, s.detail)

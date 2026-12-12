@@ -1,0 +1,109 @@
+//go:build integration
+
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"github.com/c926694/Forgedata/backend/internal/identity"
+	"github.com/c926694/Forgedata/backend/internal/platform"
+	"github.com/c926694/Forgedata/backend/internal/query"
+	"github.com/google/uuid"
+	"github.com/joho/godotenv"
+	"strconv"
+	"testing"
+)
+
+func TestAgent(t *testing.T) {
+	if err := godotenv.Load("../../../.env"); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	db := platform.Open()
+	defer db.Close()
+	s := identity.Store{DB: db.App}
+	token, err := s.Login(ctx, platform.Env("BOOTSTRAP_USERNAME"), platform.Env("BOOTSTRAP_PASSWORD"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Logout(context.Background(), token)
+	profile, err := s.Profile(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := profile.Authorize(profile.Memberships[0].Tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	model, err := NewModel("../../../skills")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := Runtime{Engine: query.Engine{DB: db}, Model: model}
+	req := Request{ConversationID: uuid.NewString()}
+	err = db.App.Get(&req.DatasetID, "SELECT id FROM datasets WHERE tenant_id=? AND name LIKE 'UCI Online Retail II%' AND active_batch IS NOT NULL LIMIT 1", p.Tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.App.Exec("INSERT INTO conversations(id,tenant_id,account_id,title) VALUES(?,?,?,'问数回归')", req.ConversationID, p.Tenant, p.Account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := func(q string) Result {
+		t.Helper()
+		req.Question = q
+		res, err := rt.Run(ctx, p, req, nil)
+		if err != nil || res.Status != "succeeded" {
+			t.Fatal(res, err)
+		}
+		return res
+	}
+	for i, q := range []string{"日本的销量是多少？只返回一列销量。", "换成法国，其他条件不变。"} {
+		res := ask(q)
+		rows := res.Payload.(query.Table).Rows
+		if len(rows) != 1 || len(rows[0]) != 1 {
+			t.Fatal(rows)
+		}
+		for _, v := range rows[0] {
+			n, err := strconv.ParseFloat(fmt.Sprint(v), 64)
+			if err != nil || n != []float64{33327, 275288}[i] {
+				t.Fatal(rows, err)
+			}
+		}
+	}
+	prev := ask("回看刚才的结果，不需要重算。")
+	if prev.SQL == "" {
+		t.Fatal(prev)
+	}
+	res := ask("请分别使用两条独立的 SQL，统计全部记录按国家排名前五和按商品排名前五的行数，汇总分析。")
+	records, err := rt.Records(ctx, p, res.ID, "")
+	if err != nil || len(records) != 1 {
+		t.Fatal(err)
+	}
+	var events []Event
+	if err = json.Unmarshal(records[0].Events, &events); err != nil {
+		t.Fatal(err)
+	}
+	claimed := 0
+	for _, e := range events {
+		if e.Stage == "task.claimed" {
+			claimed++
+		}
+		if e.Stage == "task.completed" {
+			break
+		}
+	}
+	if claimed < 2 {
+		t.Fatal("未并发执行独立查询")
+	}
+	req.Question = "查询销量"
+	cancelled, err := rt.Run(ctx, p, req, func(e Event) {
+		if e.Stage == "accepted" {
+			rt.Cancel(p, e.Detail["runId"].(string))
+		}
+	})
+	if err != nil || cancelled.Status != "cancelled" {
+		t.Fatal(cancelled, err)
+	}
+}
