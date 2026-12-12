@@ -1,0 +1,26 @@
+name: forgedata-go
+services:
+  mysql:
+    image: mysql:8.4
+    ports: ["127.0.0.1:24306:3306"]
+    environment:
+      MYSQL_DATABASE: forgedata
+      MYSQL_USER: app
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?}
+      READER_PASSWORD: ${READER_PASSWORD:?}
+    volumes:
+      - mysql:/var/lib/mysql
+      - ./backend/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 3s
+      retries: 30
+  redis:
+    image: redis:7.4-alpine
+    ports: ["127.0.0.1:26479:6379"]
+    volumes:
+      - redis:/data
+volumes:
+  mysql:
+  redis:
