@@ -49,7 +49,7 @@ func (rt *Runtime) Records(ctx context.Context, p identity.Principal, id, conver
 		args = append(args, arg)
 	}
 	var rows []Record
-	err := rt.Engine.DB.App.SelectContext(ctx, &rows, "SELECT id,dataset_id,access_scope,question,status,intent,events,result,evidence,created_at,finished_at FROM runs WHERE tenant_id=? AND account_id=? AND "+where+" ORDER BY created_at DESC LIMIT 100", args...)
+	err := rt.Engine.DB.App.SelectContext(ctx, &rows, "SELECT id,dataset_id,access_scope,question,status,intent,events,COALESCE(result,'null') AS result,COALESCE(evidence,JSON_ARRAY()) AS evidence,created_at,finished_at FROM runs WHERE tenant_id=? AND account_id=? AND "+where+" ORDER BY created_at DESC LIMIT 100", args...)
 	if err != nil {
 		return nil, err
 	}

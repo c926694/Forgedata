@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"github.com/c926694/Forgedata/backend/internal/development"
 	"github.com/c926694/Forgedata/backend/internal/imports"
 	"github.com/c926694/Forgedata/backend/internal/platform"
+	"github.com/c926694/Forgedata/backend/internal/query"
 	"github.com/c926694/Forgedata/backend/internal/retrieval"
 	"github.com/hibiken/asynq"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -19,6 +21,17 @@ func main() {
 		log.Fatal(err)
 	}
 	mux := asynq.NewServeMux()
+	runner := development.Runner{Engine: query.Engine{DB: d}}
+	mux.Handle(development.Task, runner)
+	mux.Handle(development.Clock, runner)
+	scheduler := asynq.NewScheduler(imports.Queue(), nil)
+	if _, err := scheduler.Register("@every 1m", asynq.NewTask(development.Clock, nil)); err != nil {
+		log.Fatal(err)
+	}
+	if err := scheduler.Start(); err != nil {
+		log.Fatal(err)
+	}
+	defer scheduler.Shutdown()
 	mux.Handle(imports.Task, imports.Worker{DB: d.App})
 	server := asynq.NewServer(imports.Queue(), asynq.Config{Concurrency: 2})
 	if err := server.Run(mux); err != nil {

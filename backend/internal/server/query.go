@@ -34,7 +34,7 @@ func (s *Server) sources(c *gin.Context) {
 	if _, ok := s.getDataset(c, c.Param("id")); !ok {
 		return
 	}
-	c.JSON(200, []gin.H{{"name": "retail_lines", "asset": "retail_lines", "domain": "零售", "process": "交易", "description": "零售交易明细", "columns": query.Columns, "metrics": query.Metrics}})
+	c.JSON(200, sources())
 }
 
 type saved struct {
