@@ -11,6 +11,7 @@ import (
 func (s *Server) agentRoutes(api *gin.RouterGroup) {
 	api.POST("/query", s.stream)
 	api.GET("/runs", s.runs)
+	api.GET("/sql/results", s.runs)
 	api.GET("/runs/:id", s.runs)
 	api.GET("/runs/:id/evidence", s.runs)
 	api.POST("/runs/:id/cancel", func(c *gin.Context) {
@@ -29,6 +30,16 @@ func (s *Server) runs(c *gin.Context) {
 		return
 	}
 	if id == "" {
+		if c.FullPath() == "/api/sql/results" {
+			items := []gin.H{}
+			for _, row := range rows {
+				if row.Status == "succeeded" && row.Intent != nil && (*row.Intent == "query" || *row.Intent == "analysis") {
+					items = append(items, gin.H{"id": row.ID, "question": row.Question, "created_at": row.Created})
+				}
+			}
+			c.JSON(200, items)
+			return
+		}
 		c.JSON(200, rows)
 		return
 	}

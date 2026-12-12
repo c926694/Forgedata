@@ -71,6 +71,7 @@ func (s *Server) Router() *gin.Engine {
 	api.Use(s.authenticate)
 	api.GET("/profile", func(c *gin.Context) { c.JSON(200, c.MustGet("profile")) })
 	api.Use(s.authorize)
+	api.POST("/mcp", s.mcp)
 	s.queryRoutes(api)
 	s.agentRoutes(api)
 	api.GET("/datasets", s.datasets)

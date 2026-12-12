@@ -103,6 +103,9 @@ func (s Scope) prepare(statement string) (string, []any, error) {
 	if err != nil {
 		return "", nil, err
 	}
+	return s.bind(normalized, nil)
+}
+func (s Scope) bind(normalized string, params []any) (string, []any, error) {
 	args := []any{}
 	fields := "order_id,store,country,sku,product,channel,occurred_on,quantity,unit_price"
 	if s.Day != "" {
@@ -115,7 +118,8 @@ func (s Scope) prepare(statement string) (string, []any, error) {
 		q += " AND store IN (?)"
 		args = append(args, s.Stores)
 	}
-	return sqlx.In(q+") SELECT * FROM ("+normalized+") AS result LIMIT 501", args...)
+	prefix, args, err := sqlx.In(q, args...)
+	return prefix + ") SELECT * FROM (" + normalized + ") AS result LIMIT 501", append(args, params...), err
 }
 func (e Engine) Check(ctx context.Context, s Scope, statement string) error {
 	q, args, err := s.prepare(statement)
@@ -135,7 +139,11 @@ func (e Engine) Execute(ctx context.Context, s Scope, statement string) (Table, 
 	if err != nil {
 		return t, err
 	}
-	keyData, err := json.Marshal([]any{s, q})
+	return e.run(ctx, s, q, args, start)
+}
+func (e Engine) run(ctx context.Context, s Scope, q string, args []any, start time.Time) (Table, error) {
+	var t Table
+	keyData, err := json.Marshal([]any{s, q, args})
 	if err != nil {
 		return t, err
 	}

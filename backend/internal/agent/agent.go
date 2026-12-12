@@ -125,7 +125,7 @@ func (r *execution) ask(ctx context.Context, question string, suggest bool) (Res
 				}
 				r.event("cache", Data{"hit": table.Cached})
 				sample := table.Rows[:min(20, len(table.Rows))]
-				ev := Evidence{uuid.NewString(), candidate.SQL, table.Elapsed, len(table.Rows), Data{"description": candidate.Purpose, "sample": sample, "truncated": table.Truncated}}
+				ev := Evidence{uuid.NewString(), candidate.SQL, table.Elapsed, len(table.Rows), Data{"sql": candidate.SQL, "description": candidate.Purpose, "sample": sample, "truncated": table.Truncated}}
 				r.event("exploration_result", Data{"sql": ev.SQL, "resultId": ev.ID, "source": table.Source, "status": "success", "count": ev.Count, "elapsed": ev.Elapsed, "purpose": candidate.Purpose, "rows": sample})
 				result.Payload = table
 				result.Message = strings.TrimRight(candidate.Purpose, "。") + fmt.Sprintf("，返回 %d 行。", len(table.Rows))
