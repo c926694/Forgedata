@@ -19,7 +19,21 @@ func (rt *Runtime) Campaign(ctx context.Context, input Data, out any) error {
 	return r.predict(ctx, "campaign", "根据问题和当前活动，从 campaigns 选择活动，结合受众、交易和商品证据作答。禁止推断因果增量。返回 JSON 对象，campaign 是列表中的编号字符串，reason 是选择理由，answer 是回答。", input, out)
 }
 
+func (rt *Runtime) ResultSQL(ctx context.Context, question string, columns []string) (string, error) {
+	r := execution{Runtime: rt}
+	var out struct{ SQL string }
+	err := r.predict(ctx, "results.query", `只生成一条 SQLite SELECT，唯一可用表为 results，字段见 columns。返回 {"sql":"完整查询"}。`, Data{"question": question, "columns": columns}, &out)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(out.SQL) == "" {
+		return "", fmt.Errorf("未返回结果表 SQL")
+	}
+	return out.SQL, nil
+}
+
 var agents = map[string]role{
+	"results.query": {"ResultAgent", "使用 SQLite 分析浏览器中的 results 表。"},
 	"campaign":      {"CampaignAgent", "核对营销活动销量、核销和受众表现。"},
 	"edit_catalog":  {"CatalogAgent", "根据成员要求编辑目录副本。"},
 	"diagnose":      {"DiagnosisAgent", "分析失败的只读数据任务，给出人工审核建议。"},

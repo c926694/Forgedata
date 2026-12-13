@@ -212,6 +212,18 @@ func TestSession(t *testing.T) {
 	request("POST", "cards/reorder", tenant, map[string]string{"id": sc.ID, "target": cc.ID}, 204, nil)
 	request("POST", "boards/update", tenant, map[string]string{"action": "share", "board": board}, 204, nil)
 	request("POST", "boards/update", tenant, map[string]string{"action": "delete", "board": board}, 204, nil)
+	var local struct{ SQL string }
+	request("POST", "sql/suggest", tenant, map[string]any{"question": "计算销量总和", "columns": []string{"销量"}}, 200, &local)
+	if !strings.Contains(strings.ToLower(local.SQL), "results") {
+		t.Fatal(local.SQL)
+	}
+	var script struct{ ID string }
+	request("POST", "sql/scripts", tenant, map[string]string{"name": "结果汇总", "sql": local.SQL}, 201, &script)
+	defer d.App.Exec("DELETE FROM queries WHERE id=?", script.ID)
+	request("GET", "sql/scripts", tenant, nil, 200, &result)
+	if !strings.Contains(string(result), script.ID) {
+		t.Fatal("未返回结果脚本")
+	}
 	request("POST", "logout", "", nil, 204, nil)
 	request("GET", "profile", "", nil, 401, nil)
 	if _, err := d.Reader.Exec("UPDATE retail_lines SET quantity=quantity WHERE 0"); err == nil {

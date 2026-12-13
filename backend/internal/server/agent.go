@@ -82,14 +82,31 @@ func (s *Server) runs(c *gin.Context) {
 	c.JSON(200, rows[0])
 }
 func (s *Server) suggest(c *gin.Context) {
-	var req agent.Request
-	if !bind(c, &req) {
+	var in struct {
+		DatasetID  string   `json:"datasetId" binding:"omitempty,uuid"`
+		Columns    []string `binding:"required_without=DatasetID,max=40,dive,required,max=160"`
+		Question   string   `binding:"required,max=1000"`
+		InitialSQL string   `binding:"max=16000"`
+		Editor     *agent.Editor
+	}
+	if !bind(c, &in) {
 		return
 	}
+	if in.DatasetID == "" {
+		if len(in.Columns) == 0 {
+			fail(c, 400, "请选择结果列")
+			return
+		}
+		sql, err := s.Agent.ResultSQL(c.Request.Context(), in.Question, in.Columns)
+		if !failed(c, err) {
+			c.JSON(200, gin.H{"sql": sql})
+		}
+		return
+	}
+	req := agent.Request{DatasetID: in.DatasetID, Question: in.Question, Editor: in.Editor, InitialSQL: in.InitialSQL}
 	if req.Editor == nil {
 		req.Editor = &agent.Editor{}
 	}
-	req.ConversationID = ""
 	result, err := s.Agent.Run(c.Request.Context(), principal(c), req, nil)
 	if failed(c, err) {
 		return

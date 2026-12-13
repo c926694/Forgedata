@@ -56,7 +56,7 @@ func (s *Server) sources(c *gin.Context) {
 
 type saved struct {
 	ID      string    `json:"id"`
-	Dataset string    `db:"dataset_id" json:"dataset_id"`
+	Dataset *string   `db:"dataset_id" json:"dataset_id"`
 	Name    *string   `json:"name"`
 	Text    string    `db:"query_text" json:"query_text"`
 	SQL     string    `db:"statement" json:"sql"`
@@ -79,9 +79,12 @@ func (s *Server) scripts(c *gin.Context) {
 	}
 	result := []saved{}
 	for _, r := range rows {
-		if _, ok := p.Scope(r.Dataset); ok {
-			result = append(result, r)
+		if r.Dataset != nil {
+			if _, ok := p.Scope(*r.Dataset); !ok {
+				continue
+			}
 		}
+		result = append(result, r)
 	}
 	c.JSON(200, result)
 }
@@ -93,14 +96,17 @@ type sqlInput struct {
 
 func (s *Server) saveSQL(c *gin.Context) {
 	var in struct {
-		sqlInput
-		Name string `binding:"required,max=140"`
+		Dataset *string `json:"datasetId" binding:"omitempty,uuid"`
+		SQL     string  `json:"sql" binding:"required,max=16000"`
+		Name    string  `binding:"required,max=140"`
 	}
 	if !bind(c, &in) {
 		return
 	}
-	if _, ok := s.getDataset(c, in.Dataset); !ok {
-		return
+	if in.Dataset != nil {
+		if _, ok := s.getDataset(c, *in.Dataset); !ok {
+			return
+		}
 	}
 	p := principal(c)
 	id := uuid.NewString()
