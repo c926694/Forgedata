@@ -112,6 +112,7 @@ func (rt *Runtime) Run(parent context.Context, p identity.Principal, req Request
 		return Result{}, err
 	}
 	scope.Source = req.Source
+	scope.RequireMatches = req.Editor == nil && req.InitialSQL == ""
 	if req.evaluationBatch != "" && req.evaluationBatch != scope.Batch {
 		return Result{}, fmt.Errorf("评测批次已更换")
 	}

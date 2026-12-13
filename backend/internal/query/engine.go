@@ -22,6 +22,7 @@ import (
 )
 
 type Scope struct {
+	RequireMatches              bool
 	Outputs                     map[string]Output
 	Source                      string
 	Candidates                  []map[string]any
@@ -95,12 +96,17 @@ func (e Engine) Scope(ctx context.Context, p identity.Principal, id string) (Sco
 }
 
 type inspector struct {
+	sum   bool
 	err   error
 	scope *Scope
 }
 
 func (v *inspector) Enter(node ast.Node) (ast.Node, bool) {
 	switch n := node.(type) {
+	case *ast.AggregateFuncExpr:
+		if strings.EqualFold(n.F, "sum") {
+			v.sum = true
+		}
 	case *ast.TableName:
 		_, allowed := v.scope.Outputs[n.Name.O]
 		if n.Schema.O != "" || n.Name.O != "retail_lines" && !allowed || v.scope.Source != "" && v.scope.Source != n.Name.O {
@@ -141,6 +147,14 @@ func (s *Scope) Inspect(statement string) (string, error) {
 	sel.Accept(v)
 	if v.err != nil {
 		return "", v.err
+	}
+	// 没有匹配明细时，COALESCE(SUM(...),0) 与真实合计为零需要分别展示。
+	if s.RequireMatches && v.sum && sel.Where != nil && sel.GroupBy == nil && sel.Having == nil {
+		guard, err := parser.New().ParseOneStmt("SELECT 1 HAVING COUNT(*)>0", "utf8mb4", "utf8mb4_bin")
+		if err != nil {
+			return "", err
+		}
+		sel.Having = guard.(*ast.SelectStmt).Having
 	}
 	var b strings.Builder
 	if err := sel.Restore(format.NewRestoreCtx(format.DefaultRestoreFlags, &b)); err != nil {
