@@ -6,7 +6,7 @@ import { dateTime, errorText, Feedback, Panel, Status, useData } from '../../sha
 type Asset = {
   asset: string;
   fields: Record<string, string>;
-  assignment?: { domain: string; process: string };
+  assignment?: { owner:string; domain: string; process: string };
   drift: { field: string; before?: string; after?: string; metrics: string[] }[];
 };
 type Task = {
@@ -38,6 +38,7 @@ type Report = {
 export function Governance({ api, datasets }: { api: Api; datasets: Dataset[] }) {
   const [selection, select] = useState('');
   const dataset = datasets.find((item) => item.id === selection) ?? datasets[0];
+  const members=useData<{id:string;display_name:string}[]>(api,'/admin/members');
   const report = useData<Report>(api, dataset ? '/admin/governance/' + dataset.id : null, 8000);
   const [error, setError] = useState('');
   const [date, setDate] = useState('');
@@ -99,16 +100,19 @@ export function Governance({ api, datasets }: { api: Api; datasets: Dataset[] })
                   onSubmit={(event) => {
                     event.preventDefault();
                     void action('assign', {
-                      asset: item.asset,
+                      asset: item.asset,datasetId:dataset.id,
                       ...Object.fromEntries(new FormData(event.currentTarget)),
                     });
                   }}
                 >
+                  <select aria-label="负责人" required name="owner" defaultValue={item.assignment?.owner}>
+                    {members.data?.map(m=><option key={m.id} value={m.id}>{m.display_name}</option>)}
+                  </select>
                   <input required name='domain' placeholder='业务域' defaultValue={item.assignment?.domain} />
                   <input required name='process' placeholder='业务过程' defaultValue={item.assignment?.process} />
                   <button className='secondary'>保存归属与字段基准</button>
                 </form>
-                {item.drift.length > 0 && item.asset === 'analytics.retail_lines' && (
+                {item.drift.length > 0 && item.asset === 'retail_lines' && (
                   <button
                     className='secondary'
                     onClick={() => void suggest(item)}

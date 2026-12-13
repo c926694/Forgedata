@@ -178,6 +178,21 @@ func TestSession(t *testing.T) {
 	if !strings.Contains(string(result), "1062984") {
 		t.Fatal(string(result))
 	}
+	var member struct{ ID string }
+	request("POST", "admin/members", tenant, map[string]any{"username": item.ID, "displayName": "评测服务", "role": "service", "password": uuid.NewString(), "grants": map[string][]string{ds.ID: {"France"}}}, 200, &member)
+	defer d.App.Exec("DELETE FROM accounts WHERE id=?", member.ID)
+	request("GET", "admin/members", tenant, nil, 200, &result)
+	request("POST", "admin/members/"+member.ID+"/token", tenant, nil, 200, &result)
+	request("POST", "admin/governance/assign", tenant, map[string]string{"datasetId": ds.ID, "asset": "job_" + strings.ReplaceAll(job.ID, "-", ""), "domain": "数据开发", "process": "验证", "owner": member.ID}, 204, nil)
+	defer d.App.Exec("DELETE FROM assignments WHERE owner=?", member.ID)
+	request("GET", "admin/governance/"+ds.ID, tenant, nil, 200, &result)
+	var application struct{ ID string }
+	request("POST", "access", tenant, map[string]any{"datasetId": ds.ID, "stores": []string{"France"}, "reason": "验证退回流程"}, 201, &application)
+	defer d.App.Exec("DELETE FROM access_requests WHERE id=?", application.ID)
+	request("GET", "access", tenant, nil, 200, &result)
+	request("POST", "access/"+application.ID, tenant, map[string]bool{"approve": false}, 204, nil)
+	request("GET", "admin/audit", tenant, nil, 200, &result)
+	request("DELETE", "admin/members/"+member.ID, tenant, nil, 200, nil)
 	request("POST", "logout", "", nil, 204, nil)
 	request("GET", "profile", "", nil, 401, nil)
 	if _, err := d.Reader.Exec("UPDATE retail_lines SET quantity=quantity WHERE 0"); err == nil {

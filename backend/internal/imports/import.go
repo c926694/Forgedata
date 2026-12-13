@@ -42,7 +42,7 @@ func (w Worker) ProcessTask(ctx context.Context, t *asynq.Task) error {
 		defer cancel()
 		_, statusErr := w.DB.ExecContext(cleanup, "UPDATE batches SET status='failed',error=LEFT(?,512) WHERE id=?", err.Error(), id)
 		_, removeErr := w.DB.ExecContext(cleanup, "DELETE FROM retail_lines WHERE batch_id=?", id)
-		return errors.Join(err, statusErr, removeErr, os.Remove(File(id)))
+		return errors.Join(err, statusErr, removeErr)
 	}
 	return os.Remove(File(id))
 }

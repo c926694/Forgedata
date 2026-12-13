@@ -12,6 +12,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -74,6 +75,7 @@ func (s *Server) Router() *gin.Engine {
 	api.GET("/profile", func(c *gin.Context) { c.JSON(200, c.MustGet("profile")) })
 	api.Use(s.authorize)
 	api.POST("/mcp", s.mcp)
+	s.accessRoutes(api)
 	s.queryRoutes(api)
 	s.agentRoutes(api)
 	s.catalogRoutes(api)
@@ -134,6 +136,10 @@ func (s *Server) logout(c *gin.Context) {
 	c.Status(204)
 }
 func (s *Server) authenticate(c *gin.Context) {
+	if token, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer "); ok && c.FullPath() == "/api/mcp" {
+		s.service(c, token)
+		return
+	}
 	t, err := c.Cookie(cookie)
 	if err != nil {
 		fail(c, 401, "请登录")

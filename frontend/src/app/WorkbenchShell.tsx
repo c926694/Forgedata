@@ -4,6 +4,7 @@ import { client, type Conversation, type Dataset, type Event, type Profile } fro
 import { errorText, Feedback, useData } from '../shared/ui';
 import { Datasets } from '../features/catalog/DatasetsPage';
 import { Memory } from '../features/memory/PreferencesPage';
+import {Requests} from '../features/access/Requests';
 import { Access } from '../features/access/MembersPage';
 import { Operations } from '../features/operations/OperationsPage';
 import { Inspector } from '../features/workspace/RunInspector';
@@ -27,6 +28,7 @@ const navigation = [
   { id: 'data', label: '数据与指标', icon: Database },
   { id: 'memory', label: '查询默认条件', icon: BookOpen },
   { id: 'operations', label: '运行与评测', icon: Activity },
+  {id:'requests',label:'访问申请',icon:Shield},
   { id: 'access', label: '成员与权限', icon: Shield, admin: true },
 ] as const;
 type Page = typeof navigation[number]['id'];
@@ -132,6 +134,7 @@ export function Console({ profile, onLogout, error, theme, toggleTheme }: {
         {admin && (page==='development'||page==='assets') && <Development key={page} api={api} datasets={datasets} assets={page==='assets'}/>}
         {page === 'memory' && <Memory api={api} datasets={datasets} />}
         {page === 'operations' && <Operations api={api} admin={admin} datasets={datasets} inspect={inspect} />}
+        {page==='requests' && <Requests api={api} admin={admin}/>}
         {page === 'access' && admin && <Access api={api} datasets={datasets} />}
       </main>
     </div>
