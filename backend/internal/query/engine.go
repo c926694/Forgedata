@@ -22,6 +22,9 @@ import (
 )
 
 type Scope struct {
+	Outputs                     map[string]Output
+	Source                      string
+	Candidates                  []map[string]any
 	NoCache                     bool
 	Revision                    int
 	Catalog                     []Metric
@@ -31,6 +34,7 @@ type Scope struct {
 }
 type Engine struct{ DB *platform.DB }
 type Column struct {
+	Type  string `json:"type"`
 	Key   string `json:"key"`
 	Label string `json:"label"`
 }
@@ -55,6 +59,21 @@ func (e Engine) Scope(ctx context.Context, p identity.Principal, id string) (Sco
 	if err != nil {
 		return scope, err
 	}
+	scope.Outputs, err = e.Outputs(ctx, scope)
+	if err != nil {
+		return scope, err
+	}
+	var candidates [][]byte
+	if err = e.DB.App.SelectContext(ctx, &candidates, "SELECT JSON_OBJECT('id',id,'name',name,'unit',unit,'source',source,'sql',sql_text,'description',definition,'aliases',JSON_ARRAY()) FROM candidates WHERE dataset_id=? AND state='published'", id); err != nil {
+		return scope, err
+	}
+	for _, data := range candidates {
+		var item map[string]any
+		if err = json.Unmarshal(data, &item); err != nil {
+			return scope, err
+		}
+		scope.Candidates = append(scope.Candidates, item)
+	}
 	scope.Catalog = Metrics
 	var version struct {
 		Published []byte
@@ -75,13 +94,19 @@ func (e Engine) Scope(ctx context.Context, p identity.Principal, id string) (Sco
 	return scope, err
 }
 
-type inspector struct{ err error }
+type inspector struct {
+	err   error
+	scope *Scope
+}
 
 func (v *inspector) Enter(node ast.Node) (ast.Node, bool) {
 	switch n := node.(type) {
 	case *ast.TableName:
-		if n.Schema.O != "" || n.Name.O != "retail_lines" {
-			v.err = errors.New("仅支持 retail_lines")
+		_, allowed := v.scope.Outputs[n.Name.O]
+		if n.Schema.O != "" || n.Name.O != "retail_lines" && !allowed || v.scope.Source != "" && v.scope.Source != n.Name.O {
+			v.err = errors.New("该数据表不在可查询范围内")
+		} else {
+			v.scope.Source = n.Name.O
 		}
 	case *ast.VariableExpr, *ast.SubqueryExpr, ast.ParamMarkerExpr:
 		v.err = errors.New("不支持变量、子查询或占位符")
@@ -95,7 +120,8 @@ func (v *inspector) Enter(node ast.Node) (ast.Node, bool) {
 func (v *inspector) Leave(node ast.Node) (ast.Node, bool) { return node, v.err == nil }
 
 // 只接受单表 SELECT，使用语法树重新输出 MySQL 语句。
-func Inspect(statement string) (string, error) {
+func Inspect(statement string) (string, error) { var s Scope; return s.Inspect(statement) }
+func (s *Scope) Inspect(statement string) (string, error) {
 	stmt, err := parser.New().ParseOneStmt(statement, "utf8mb4", "utf8mb4_bin")
 	if err != nil {
 		return "", err
@@ -111,7 +137,7 @@ func Inspect(statement string) (string, error) {
 	if _, ok := src.Source.(*ast.TableName); !ok {
 		return "", errors.New("仅允许直接查询数据表")
 	}
-	v := &inspector{}
+	v := &inspector{scope: s}
 	sel.Accept(v)
 	if v.err != nil {
 		return "", v.err
@@ -124,10 +150,13 @@ func Inspect(statement string) (string, error) {
 }
 
 // 同名 CTE 只暴露授权批次、门店和业务列，业务日期由任务传入。
-func (s Scope) prepare(statement string) (string, []any, error) {
-	normalized, err := Inspect(statement)
+func (s *Scope) prepare(statement string) (string, []any, error) {
+	normalized, err := s.Inspect(statement)
 	if err != nil {
 		return "", nil, err
+	}
+	if output, ok := s.Outputs[s.Source]; ok {
+		return output.bind(normalized)
 	}
 	return s.bind(normalized, nil)
 }
@@ -196,13 +225,13 @@ func (e Engine) run(ctx context.Context, s Scope, q string, args []any, start ti
 		return t, err
 	}
 	defer rows.Close()
-	names, err := rows.Columns()
+	names, err := rows.ColumnTypes()
 	if err != nil {
 		return t, err
 	}
-	t = Table{Kind: "combined_query", Source: "retail_lines", Rows: []map[string]any{}, Metrics: []Metric{}}
+	t = Table{Kind: "combined_query", Source: s.Source, Rows: []map[string]any{}, Metrics: []Metric{}}
 	for _, name := range names {
-		t.Columns = append(t.Columns, Column{name, name})
+		t.Columns = append(t.Columns, Column{name.DatabaseTypeName(), name.Name(), name.Name()})
 	}
 	for rows.Next() {
 		if len(t.Rows) == 500 {

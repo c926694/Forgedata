@@ -2,9 +2,9 @@ package server
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"github.com/c926694/Forgedata/backend/internal/development"
-	"github.com/c926694/Forgedata/backend/internal/query"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
@@ -14,6 +14,9 @@ import (
 func (s *Server) developmentRoutes(api *gin.RouterGroup) {
 	group := api.Group("/admin/development", admin)
 	group.GET("/:id", s.jobs)
+	group.GET("/:id/assets", s.assets)
+	group.POST("/metrics/submit", s.submitMetric)
+	group.POST("/metrics/review", s.reviewMetric)
 	group.POST("/save", s.saveJob)
 	group.POST("/action", s.jobAction)
 }
@@ -38,7 +41,15 @@ func (s *Server) jobs(c *gin.Context) {
 			return
 		}
 	}
-	c.JSON(200, gin.H{"jobs": jobs, "attempts": attempts, "catalog": sources(), "usage": gin.H{}, "candidates": []any{}})
+	scope, err := s.Agent.Engine.Scope(c, principal(c), d.ID)
+	if failed(c, err) {
+		return
+	}
+	candidates := []json.RawMessage{}
+	if failed(c, s.App.SelectContext(c, &candidates, "SELECT JSON_OBJECT('id',id,'name',name,'source',source,'unit',unit,'definition',definition,'sql_text',sql_text,'state',state) FROM candidates WHERE dataset_id=?", d.ID)) {
+		return
+	}
+	c.JSON(200, gin.H{"jobs": jobs, "attempts": attempts, "catalog": sources(scope), "usage": gin.H{}, "candidates": candidates})
 }
 func (s *Server) saveJob(c *gin.Context) {
 	var in struct {
@@ -157,6 +168,23 @@ func (s *Server) jobAction(c *gin.Context) {
 	c.JSON(200, gin.H{"id": id})
 }
 func (s *Server) publish(c *gin.Context, j development.Job) error {
+	scope, err := s.Agent.Engine.Scope(c, principal(c), j.Dataset)
+	if err != nil {
+		return err
+	}
+	scope.Day = time.Now().Format(time.DateOnly)
+	cols, err := s.Agent.Engine.Describe(c, scope, j.SQL)
+	if err != nil {
+		return err
+	}
+	outputs := []gin.H{}
+	for _, col := range cols {
+		outputs = append(outputs, gin.H{"name": col.Key, "type": col.Type})
+	}
+	raw, err := json.Marshal(outputs)
+	if err != nil {
+		return err
+	}
 	tx, err := s.App.BeginTxx(c, nil)
 	if err != nil {
 		return err
@@ -165,11 +193,8 @@ func (s *Server) publish(c *gin.Context, j development.Job) error {
 	if _, err = tx.ExecContext(c, "UPDATE jobs SET state='archived' WHERE dataset_id=? AND name=? AND state='live'", j.Dataset, j.Name); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(c, "UPDATE jobs SET state='live' WHERE id=?", j.ID); err != nil {
+	if _, err = tx.ExecContext(c, "UPDATE jobs SET state='live',outputs=? WHERE id=?", raw, j.ID); err != nil {
 		return err
 	}
 	return tx.Commit()
-}
-func sources() []gin.H {
-	return []gin.H{{"name": "retail_lines", "asset": "retail_lines", "domain": "零售", "process": "交易", "description": "零售交易明细", "columns": query.Columns, "metrics": query.Metrics}}
 }

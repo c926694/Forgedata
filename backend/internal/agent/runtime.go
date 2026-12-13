@@ -111,6 +111,7 @@ func (rt *Runtime) Run(parent context.Context, p identity.Principal, req Request
 	if err != nil {
 		return Result{}, err
 	}
+	scope.Source = req.Source
 	if req.evaluationBatch != "" && req.evaluationBatch != scope.Batch {
 		return Result{}, fmt.Errorf("评测批次已更换")
 	}

@@ -48,7 +48,10 @@ func (s *Server) sources(c *gin.Context) {
 	if _, ok := s.getDataset(c, c.Param("id")); !ok {
 		return
 	}
-	c.JSON(200, sources())
+	scope, err := s.Agent.Engine.Scope(c, principal(c), c.Param("id"))
+	if !failed(c, err) {
+		c.JSON(200, sources(scope))
+	}
 }
 
 type saved struct {

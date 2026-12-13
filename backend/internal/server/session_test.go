@@ -6,8 +6,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"github.com/c926694/Forgedata/backend/internal/agent"
+	"github.com/c926694/Forgedata/backend/internal/development"
 	"github.com/c926694/Forgedata/backend/internal/identity"
 	"github.com/c926694/Forgedata/backend/internal/platform"
+	"github.com/google/uuid"
+	"github.com/hibiken/asynq"
 	"github.com/joho/godotenv"
 	"net/http"
 	"net/http/cookiejar"
@@ -151,6 +154,29 @@ func TestSession(t *testing.T) {
 	request("GET", "catalog/"+ds.ID, tenant, nil, 200, &result)
 	if !strings.Contains(string(result), "成交单数") {
 		t.Fatal("发布后未找到别名")
+	}
+	var job struct{ ID string }
+	request("POST", "admin/development/save", tenant, map[string]any{"datasetId": ds.ID, "name": "订单计数", "layer": "ads", "sql": "SELECT COUNT(*) AS total FROM retail_lines"}, 201, &job)
+	defer d.App.Exec("DELETE FROM jobs WHERE id=?", job.ID)
+	request("POST", "admin/development/action", tenant, map[string]any{"id": job.ID, "action": "publish", "day": "2011-11-01"}, 200, nil)
+	attempt := uuid.NewString()
+	if _, err = d.App.Exec("INSERT INTO attempts(id,job_id,business_day,state) VALUES(?,?,'2011-11-01','queued')", attempt, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	defer d.App.Exec("DELETE FROM attempts WHERE id=?", attempt)
+	runner := development.Runner{Engine: s.Agent.Engine}
+	if err = runner.ProcessTask(t.Context(), asynq.NewTask(development.Task, []byte(attempt))); err != nil {
+		t.Fatal(err)
+	}
+	request("GET", "admin/development/"+ds.ID+"/assets", tenant, nil, 200, &result)
+	if !strings.Contains(string(result), "total") {
+		t.Fatal(string(result))
+	}
+	statement := "SELECT total FROM job_" + strings.ReplaceAll(job.ID, "-", "")
+	request("POST", "sql/execute", tenant, map[string]string{"datasetId": ds.ID, "sql": statement}, 200, &result)
+	defer d.App.Exec("DELETE FROM queries WHERE dataset_id=?", ds.ID)
+	if !strings.Contains(string(result), "1062984") {
+		t.Fatal(string(result))
 	}
 	request("POST", "logout", "", nil, 204, nil)
 	request("GET", "profile", "", nil, 401, nil)

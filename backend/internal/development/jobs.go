@@ -18,20 +18,21 @@ const Task = "analysis-job"
 const Clock = "analysis-clock"
 
 type Job struct {
-	ID       string    `json:"id"`
-	Tenant   string    `db:"tenant_id" json:"-"`
-	Dataset  string    `db:"dataset_id" json:"datasetId"`
-	Author   string    `db:"account_id" json:"-"`
-	Name     string    `json:"name"`
-	Layer    string    `json:"layer"`
-	SQL      string    `db:"sql_text" json:"sql_text"`
-	Parent   *string   `db:"parent_id" json:"parent_id"`
-	Previous *string   `db:"previous_id" json:"previous_id"`
-	Hour     *int      `db:"schedule_hour" json:"schedule_hour"`
-	Min      int       `db:"min_rows" json:"min_rows"`
-	State    string    `json:"state"`
-	Created  time.Time `db:"created_at" json:"created_at"`
-	Inputs   []string  `json:"inputs"`
+	Outputs  *json.RawMessage `json:"outputs,omitempty"`
+	ID       string           `json:"id"`
+	Tenant   string           `db:"tenant_id" json:"-"`
+	Dataset  string           `db:"dataset_id" json:"datasetId"`
+	Author   string           `db:"account_id" json:"-"`
+	Name     string           `json:"name"`
+	Layer    string           `json:"layer"`
+	SQL      string           `db:"sql_text" json:"sql_text"`
+	Parent   *string          `db:"parent_id" json:"parent_id"`
+	Previous *string          `db:"previous_id" json:"previous_id"`
+	Hour     *int             `db:"schedule_hour" json:"schedule_hour"`
+	Min      int              `db:"min_rows" json:"min_rows"`
+	State    string           `json:"state"`
+	Created  time.Time        `db:"created_at" json:"created_at"`
+	Inputs   []string         `json:"inputs"`
 }
 type Attempt struct {
 	ID       string          `json:"id"`
@@ -94,6 +95,9 @@ func (r Runner) ProcessTask(ctx context.Context, t *asynq.Task) error {
 	var scope query.Scope
 	scope.Tenant, scope.Dataset, scope.Day = job.Tenant, job.Dataset, a.Day
 	err := db.GetContext(ctx, &scope.Batch, "SELECT active_batch FROM datasets WHERE tenant_id=? AND id=?", job.Tenant, job.Dataset)
+	if err == nil {
+		scope.Outputs, err = r.Engine.Outputs(ctx, scope)
+	}
 	var table query.Table
 	if err == nil {
 		table, err = r.Engine.Execute(ctx, scope, job.SQL)
@@ -109,7 +113,7 @@ func (r Runner) ProcessTask(ctx context.Context, t *asynq.Task) error {
 	if err != nil {
 		return err
 	}
-	_, err = db.ExecContext(ctx, "UPDATE attempts SET state='succeeded',result=?,finished_at=UTC_TIMESTAMP(6) WHERE id=?", b, id)
+	_, err = db.ExecContext(ctx, "UPDATE attempts SET state='succeeded',batch_id=?,result=?,finished_at=UTC_TIMESTAMP(6) WHERE id=?", scope.Batch, b, id)
 	return err
 }
 
