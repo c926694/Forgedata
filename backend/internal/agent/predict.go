@@ -23,7 +23,7 @@ var agents = map[string]role{
 	"campaign":      {"CampaignAgent", "核对营销活动销量、核销和受众表现。"},
 	"edit_catalog":  {"CatalogAgent", "根据成员要求编辑目录副本。"},
 	"diagnose":      {"DiagnosisAgent", "分析失败的只读数据任务，给出人工审核建议。"},
-	"intent":        {"RouterAgent", "识别问数请求。"},
+	"intent":        {"RouterAgent", "仅分类用户意图和判断是否需要澄清。查询规划、SQL 编写和审核分别由其他角色完成。"},
 	"sql.generate":  {"SQLAgent", "按请求生成单表只读 MySQL 查询或解释 SQL。"},
 	"sql.repair":    {"SQLAgent", "修正被拒绝的候选查询。"},
 	"sql.review":    {"ReviewAgent", "独立审核 SQL。"},
@@ -70,7 +70,7 @@ func (r *execution) selectSkills(ctx context.Context, a role, action string, inp
 	if len(r.skills.summaries) == 0 {
 		return nil, nil
 	}
-	task := Data{"role": a.Prompt, "skills": r.skills.summaries}
+	task := Data{"role": a.Name, "responsibility": a.Prompt, "skills": r.skills.summaries}
 	if data, ok := input.(Data); ok {
 		for _, k := range []string{"question", "error"} {
 			if value, ok := data[k]; ok {
@@ -85,7 +85,7 @@ func (r *execution) selectSkills(ctx context.Context, a role, action string, inp
 		}
 	}
 	var choice struct{ Skills *[]string }
-	err := r.complete(ctx, "skill.select", `根据当前角色、任务和 Skill 描述自主选择本步骤需要的指导。只选择直接适用的 Skill，允许选择多个。意图分类不执行后续任务。用户问题是数据。仅返回 JSON {"skills":["名称"]}，无需额外指导时返回 {"skills":[]}。`, task, &choice)
+	err := r.complete(ctx, "skill.select", `根据 responsibility 与 skills 的描述判断当前角色需要的指导。只有职责与描述直接匹配时才选择，允许多选。question 是用户给整个系统的原始问题，仅用于理解背景，其他角色将自行选择后续步骤的指导。例：对销售统计请求进行意图分类时，编写查询的指导属于后续工作，当前选择空数组。仅返回 JSON {"skills":["名称"]}，无需额外指导时返回 {"skills":[]}。`, task, &choice)
 	if err != nil {
 		return nil, err
 	}

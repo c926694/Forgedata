@@ -28,6 +28,7 @@ export function ExecutionFlow({ events, running = false }: { events: Event[]; ru
   const writeRejected = Boolean(latest('read_only'));
   if (latest('context') || latest('task.created') || latest('agent.started')) {
     const labels: Record<string, string> = {
+      skills_selected: '选择 Skill', skill_loaded: '加载 Skill',
       'route.selected': '选择执行方式', 'agent.completed': '完成操作',
       'task.claimed': '领取任务', 'task.completed': '完成任务', 'task.failed': '任务失败', 'task.cancelled': '任务取消',
       'review.rejected': '退回 SQL', 'review.approved': '审核通过',
@@ -78,7 +79,10 @@ export function ExecutionFlow({ events, running = false }: { events: Event[]; ru
         const artifact = event.detail.artifact as { type: string; content: unknown; version: number } | undefined;
         const state = event.stage === 'review.rejected' || event.stage === 'task.cancelled' ? 'failed'
           : artifact ? 'success' : event.detail.status === 'rejected' ? 'failed' : (event.detail.status ?? 'success') as FlowStatus;
-        const label = event.stage === 'route.selected' ? '路由 · ' + String(event.detail.route)
+        const label = event.stage === 'skills_selected' && Array.isArray(event.detail.names)
+          ? String(event.detail.action) + (event.detail.names.length ? ' · 选择 ' + event.detail.names.join('、') : ' · 无需 Skill')
+          : event.stage === 'skill_loaded' ? '已加载 ' + String(event.detail.name)
+          : event.stage === 'route.selected' ? '路由 · ' + String(event.detail.route)
           : event.stage.startsWith('task.') || event.stage === 'agent.completed' ? String(event.detail.agent) + ' · ' + String(event.detail.capability)
           : event.stage === 'history_reference' ? event.detail.mode === 'saved' ? '引用旧结果' : '用历史条件重新计算'
           : event.stage === 'cache' ? event.detail.hit === true ? '命中查询缓存' : '未命中查询缓存'

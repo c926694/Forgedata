@@ -159,10 +159,14 @@ func TestAgent(t *testing.T) {
 	loaded := map[string]bool{}
 	for _, event := range events {
 		if event.Stage == "skill_loaded" {
-			loaded[event.Detail["action"].(string)] = true
+			action := event.Detail["action"].(string)
+			if action == "intent" {
+				t.Errorf("意图识别提前加载了 %v", event.Detail["name"])
+			}
+			loaded[action+"/"+event.Detail["name"].(string)] = true
 		}
 	}
-	for _, action := range []string{"analysis.plan", "sql.generate", "sql.review"} {
+	for _, action := range []string{"analysis.plan/analysis-plan", "sql.generate/sql-generation", "sql.review/sql-review"} {
 		if !loaded[action] {
 			t.Fatalf("运行记录缺少 Skill %s", action)
 		}

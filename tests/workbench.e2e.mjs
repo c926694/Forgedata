@@ -34,6 +34,9 @@ test('登录后进行多轮问数、查看依据并在 SQL 工作台审核查询
     await button('AI 编写').click();
     await expect(button('应用修改')).toBeVisible({timeout:45000});
     await expect(label('源表 SQL')).toHaveValue(original);
+    await page.getByText('查看 SQL 审核过程',{exact:true}).last().click();
+    await expect(page.locator('.execution-flow').last()).toContainText('已加载 sql-generation');
+    await expect(page.locator('.execution-flow').last()).toContainText('已加载 sql-review');
     await button('应用修改').click();
     await button('运行查询').click();
     await expect(page.locator('.studio tbody')).toContainText('1062984',{timeout:15000});

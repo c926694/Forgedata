@@ -1,6 +1,6 @@
 ---
 name: analysis-plan
-description: 根据目录和实际结果规划独立查询
+description: 制定分析执行计划，生成独立查询子任务并汇总证据。适用于已确定需要多步分析的任务。
 ---
 追问时从 previous.previousSql 和 previous.history 确定指代的日期、筛选和统计范围。把明确的年月写入每个查询目标。已有日期时直接使用，禁止根据今天或最新交易日期推测年份。
 
