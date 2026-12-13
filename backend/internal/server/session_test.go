@@ -78,50 +78,6 @@ func TestSession(t *testing.T) {
 	if len(rows) == 0 || rows[0].ID != item.ID || rows[0].Title != "测试会话" {
 		t.Fatal(rows)
 	}
-	t.Run("跨会话筛选与评价", func(t *testing.T) {
-		var dataset string
-		if err := d.App.Get(&dataset, "SELECT id FROM datasets WHERE tenant_id=? AND name LIKE 'UCI Online Retail II%' AND active_batch IS NOT NULL LIMIT 1", tenant); err != nil {
-			t.Fatal(err)
-		}
-		u, err := url.Parse(srv.URL + "/api/profile")
-		if err != nil {
-			t.Fatal(err)
-		}
-		current, err := s.Auth.Profile(t.Context(), jar.Cookies(u)[0].Value)
-		if err != nil {
-			t.Fatal(err)
-		}
-		p, err := current.Authorize(tenant)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var existing int
-		if err = d.App.Get(&existing, "SELECT COUNT(*) FROM preferences WHERE tenant_id=? AND account_id=? AND dataset_id=? AND name='country'", tenant, p.Account, dataset); err != nil {
-			t.Fatal(err)
-		}
-		if existing != 0 {
-			t.Skip("保留现有国家设置")
-		}
-		request("PUT", "preferences", tenant, map[string]string{"datasetId": dataset, "name": "country", "value": "France"}, 200, nil)
-		defer request("DELETE", "preferences/"+dataset+"/country", tenant, nil, 204, nil)
-		var settings []struct{ Value string }
-		request("GET", "preferences", tenant, nil, 200, &settings)
-		if len(settings) == 0 || settings[0].Value != "France" {
-			t.Fatal(settings)
-		}
-		result, err := s.Agent.Run(t.Context(), p, agent.Request{ConversationID: item.ID, DatasetID: dataset, Question: "按默认筛选条件查询订单数量"}, nil)
-		if err != nil || result.Status != "succeeded" || !strings.Contains(result.SQL, "France") {
-			t.Fatal(result, err)
-		}
-		path := "runs/" + result.ID
-		request("POST", path+"/feedback", tenant, feedback{1, "符合预期"}, 200, nil)
-		defer d.App.Exec("DELETE FROM feedback WHERE run_id=?", result.ID)
-		var evidence struct{ Feedback feedback }
-		request("GET", path+"/evidence", tenant, nil, 200, &evidence)
-		if evidence.Feedback.Rating != 1 {
-			t.Fatal(evidence)
-		}
-	})
 	var ds struct{ ID string }
 	request("POST", "admin/datasets", tenant, map[string]string{"name": "目录验证" + item.ID, "source": "UCI Online Retail II"}, 201, &ds)
 	defer d.App.Exec("DELETE FROM datasets WHERE id=?", ds.ID)
@@ -134,6 +90,41 @@ func TestSession(t *testing.T) {
 	if _, err = d.App.Exec("UPDATE datasets SET active_batch=? WHERE id=?", batch, ds.ID); err != nil {
 		t.Fatal(err)
 	}
+	t.Run("跨会话筛选与评价", func(t *testing.T) {
+		dataset := ds.ID
+		u, err := url.Parse(srv.URL + "/api/profile")
+		if err != nil {
+			t.Fatal(err)
+		}
+		current, err := s.Auth.Profile(t.Context(), jar.Cookies(u)[0].Value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := current.Authorize(tenant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request("PUT", "preferences", tenant, map[string]string{"datasetId": dataset, "name": "country", "value": "France"}, 200, nil)
+		defer request("DELETE", "preferences/"+dataset+"/country", tenant, nil, 204, nil)
+		var settings []struct{ Value string }
+		request("GET", "preferences", tenant, nil, 200, &settings)
+		if len(settings) == 0 || settings[0].Value != "France" {
+			t.Fatal(settings)
+		}
+		result, err := s.Agent.Run(t.Context(), p, agent.Request{ConversationID: item.ID, DatasetID: dataset, Question: "按默认筛选条件查询订单数量"}, nil)
+		if err != nil || result.Status != "succeeded" || !strings.Contains(result.SQL, "France") {
+			t.Fatal(result, err)
+		}
+		defer d.App.Exec("DELETE FROM runs WHERE id=?", result.ID)
+		path := "runs/" + result.ID
+		request("POST", path+"/feedback", tenant, feedback{1, "符合预期"}, 200, nil)
+		defer d.App.Exec("DELETE FROM feedback WHERE run_id=?", result.ID)
+		var evidence struct{ Feedback feedback }
+		request("GET", path+"/evidence", tenant, nil, 200, &evidence)
+		if evidence.Feedback.Rating != 1 {
+			t.Fatal(evidence)
+		}
+	})
 	path := "datasets/" + ds.ID
 	var row suggestion
 	request("POST", path+"/catalog-proposals", tenant, nil, 201, &row)

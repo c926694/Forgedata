@@ -16,7 +16,9 @@ python -m uvicorn scripts.local_embeddings:app --host 127.0.0.1 --port 21435
 
 ## Agent 与 Skill
 
-`agent.NewRuntime` 启动时读取 `skills/*/SKILL.md` 的 YAML 元数据。每个 Agent 根据当前职责、任务、Skill 名称和描述选择零个或多个 Skill，选中后读取正文。运行事件 `skills_selected` 记录选择结果，`skill_loaded` 记录正文加载。选择和执行两次模型请求的用量单独记录。新增 Skill 需要提供 name 和 description，并重启服务以刷新目录。AllowedTools 保存元数据，当前执行权限由后端控制。
+`agent.NewRuntime` 启动时读取 `skills/*/SKILL.md` 的 YAML 元数据。意图分类直接调用模型。进入执行阶段后，Agent 根据当前职责、任务、Skill 名称和描述选择零个或多个 Skill，选中后读取正文。运行事件 `skills_selected` 记录选择结果，`skill_loaded` 记录正文加载。选择和执行两次模型请求的用量单独记录。新增 Skill 需要提供 name 和 description，并重启服务以刷新目录。AllowedTools 保存元数据，当前执行权限由后端控制。
+
+回归评测按数据批次执行，每个用例使用独立会话。个人默认筛选条件不参与评测。关闭记忆组额外禁用用例内的对话历史。
 
 ## 营销活动
 

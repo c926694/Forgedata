@@ -130,7 +130,8 @@ func (rt *Runtime) Run(parent context.Context, p identity.Principal, req Request
 	r := &execution{Runtime: rt, Request: req, id: uuid.NewString(), scope: scope, notify: notify, evidence: []Evidence{}}
 	if req.Editor != nil {
 		r.scope.Day = req.Editor.Day
-	} else if req.profile != "memory_disabled" {
+	} else if req.evaluationBatch == "" {
+		// 评测只使用用例内的对话，个人设置可能在评测期间变化。
 		if err = rt.Engine.DB.App.SelectContext(ctx, &r.preferences, "SELECT name,value FROM preferences WHERE tenant_id=? AND account_id=? AND dataset_id=?", p.Tenant, p.Account, req.DatasetID); err != nil {
 			return Result{}, err
 		}
