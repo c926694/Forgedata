@@ -14,7 +14,13 @@ func (rt *Runtime) EditCatalog(ctx context.Context, input Data, out any) error {
 	return r.predict(ctx, "edit_catalog", `返回 {"message":"说明","changes":[]}。变更必须符合目录编辑格式。`, input, out)
 }
 
+func (rt *Runtime) Campaign(ctx context.Context, input Data, out any) error {
+	r := execution{Runtime: rt}
+	return r.predict(ctx, "campaign", "根据问题和当前活动，从 campaigns 选择活动，结合受众、交易和商品证据作答。禁止推断因果增量。返回 JSON 对象，campaign 是列表中的编号字符串，reason 是选择理由，answer 是回答。", input, out)
+}
+
 var agents = map[string]role{
+	"campaign":      {"CampaignAgent", "核对营销活动销量、核销和受众表现。"},
 	"edit_catalog":  {"CatalogAgent", "根据成员要求编辑目录副本。"},
 	"diagnose":      {"DiagnosisAgent", "分析失败的只读数据任务，给出人工审核建议。"},
 	"intent":        {"RouterAgent", "识别问数请求。"},

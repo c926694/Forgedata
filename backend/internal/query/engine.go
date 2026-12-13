@@ -22,6 +22,8 @@ import (
 )
 
 type Scope struct {
+	From, To                    string
+	Filter                      Filter
 	RequireMatches              bool
 	Outputs                     map[string]Output
 	Source                      string
@@ -186,6 +188,21 @@ func (s Scope) bind(normalized string, params []any) (string, []any, error) {
 	if len(s.Stores) > 0 {
 		q += " AND store IN (?)"
 		args = append(args, s.Stores)
+	}
+	if s.From != "" {
+		q += " AND occurred_on>=?"
+		args = append(args, s.From)
+	}
+	if s.To != "" {
+		q += " AND occurred_on<=?"
+		args = append(args, s.To)
+	}
+	if len(s.Filter.Values) > 0 {
+		if !slices.Contains(Dimensions, s.Filter.Field) {
+			return "", nil, errors.New("无效筛选维度")
+		}
+		q += " AND " + s.Filter.Field + " IN (?)"
+		args = append(args, s.Filter.Values)
 	}
 	prefix, args, err := sqlx.In(q, args...)
 	return prefix + ") SELECT * FROM (" + normalized + ") AS result LIMIT 501", append(args, params...), err

@@ -76,6 +76,8 @@ func (s *Server) Router() *gin.Engine {
 	api.Use(s.authorize)
 	api.POST("/mcp", s.mcp)
 	s.accessRoutes(api)
+	s.boardRoutes(api)
+	s.campaignRoutes(api)
 	s.queryRoutes(api)
 	s.agentRoutes(api)
 	s.catalogRoutes(api)

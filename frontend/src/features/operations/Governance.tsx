@@ -249,7 +249,7 @@ export function Campaigns({ api }: { api: Api }) {
     try {
       const result = await api<{ campaign: string; reason: string; answer: string }>('/campaigns/analyze', {
         method: 'POST',
-        body: { current: current?.campaign, question: new FormData(event.currentTarget).get('question') },
+        body: { previous:analysis,current: current?.campaign, question: new FormData(event.currentTarget).get('question') },
       });
       setSelected(result.campaign);
       setAnalysis(result.reason + '\n' + result.answer);
@@ -308,6 +308,15 @@ export function Campaigns({ api }: { api: Api }) {
             <input name='question' required placeholder='哪场活动匹配核销的件数最多？主要来自哪些商品？' />
             <button disabled={busy} className='primary'>分析活动</button>
             <p role='status' style={{ whiteSpace: 'pre-wrap' }}>{analysis}</p>
+          </form>
+          <form className="actions" onSubmit={async event=>{
+            event.preventDefault();
+            const board=new FormData(event.currentTarget).get('board');
+            try{await api('/campaigns/'+current.campaign+'/cards',{method:'POST',body:{board}});setAnalysis('已加入业务看板')}
+            catch(err){setAnalysis(errorText(err))}
+          }}>
+            <input name="board" aria-label="看板名称" required defaultValue="我的看板"/>
+            <button className="secondary">保存核销商品到看板</button>
           </form>
           <Panel title='活动受众与销量'>
             <Feedback error={audiences.error} loading={audiences.loading} />

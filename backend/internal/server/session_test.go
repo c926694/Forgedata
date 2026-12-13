@@ -193,6 +193,34 @@ func TestSession(t *testing.T) {
 	request("POST", "access/"+application.ID, tenant, map[string]bool{"approve": false}, 204, nil)
 	request("GET", "admin/audit", tenant, nil, 200, &result)
 	request("DELETE", "admin/members/"+member.ID, tenant, nil, 200, nil)
+	t.Setenv("CAMPAIGNS_FILE", "../../../.local/campaigns.json")
+	request("GET", "campaigns", tenant, nil, 200, &result)
+	var campaigns []campaign
+	if err = json.Unmarshal(result, &campaigns); err != nil || len(campaigns) != 27 || campaigns[0].Matched != 371 {
+		t.Fatal(err, len(campaigns))
+	}
+	request("GET", "campaigns/13/audiences", tenant, nil, 200, &result)
+	request("POST", "campaigns/analyze", tenant, map[string]string{"question": "哪场活动匹配核销件数最多？"}, 200, &result)
+	if !strings.Contains(string(result), "371") {
+		t.Fatal(string(result))
+	}
+	board := uuid.NewString()
+	defer d.App.Exec("DELETE FROM cards WHERE board=? AND tenant_id=?", board, tenant)
+	var cc, sc struct{ ID string }
+	request("POST", "campaigns/13/cards", tenant, map[string]string{"board": board}, 201, &cc)
+	request("POST", "sql/cards", tenant, map[string]string{"board": board, "title": "销量", "chart": "table", "datasetId": ds.ID, "sql": "SELECT SUM(IF(quantity>0,quantity,0)) AS units FROM retail_lines"}, 201, &sc)
+	request("GET", "cards", tenant, nil, 200, &result)
+	request("POST", "cards/"+cc.ID+"/query", tenant, map[string]any{}, 200, &result)
+	if !strings.Contains(string(result), "matched") {
+		t.Fatal("缺少核销数据")
+	}
+	request("POST", "cards/"+sc.ID+"/query", tenant, map[string]any{"filter": map[string]any{"field": "country", "values": []string{"Japan"}}}, 200, &result)
+	if !strings.Contains(string(result), "33327") {
+		t.Fatal(string(result))
+	}
+	request("POST", "cards/reorder", tenant, map[string]string{"id": sc.ID, "target": cc.ID}, 204, nil)
+	request("POST", "boards/update", tenant, map[string]string{"action": "share", "board": board}, 204, nil)
+	request("POST", "boards/update", tenant, map[string]string{"action": "delete", "board": board}, 204, nil)
 	request("POST", "logout", "", nil, 204, nil)
 	request("GET", "profile", "", nil, 401, nil)
 	if _, err := d.Reader.Exec("UPDATE retail_lines SET quantity=quantity WHERE 0"); err == nil {

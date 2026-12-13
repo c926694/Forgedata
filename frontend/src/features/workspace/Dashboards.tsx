@@ -99,7 +99,7 @@ export function Dashboards({ api }: { api: Api }) {
 function Tile(
   { api, card, filters, reload }: { api: Api; card: Card; filters: object; reload: () => Promise<void> },
 ) {
-  type TileResult = MetricQueryResult | Extract<Result,{kind:'combined_query'}>;
+  type TileResult = MetricQueryResult | Extract<Result,{kind:'combined_query'|'query_tables'}>;
   const [result, setResult] = useState<TileResult>();
   const [error, setError] = useState('');
   const path = '/cards/' + card.id;
@@ -168,7 +168,8 @@ function Tile(
     >
       <Feedback loading={!result} error={error} />
       {result?.kind==='combined_query' && (card.chart==='bars' ? <Bars table={result}/> : <ResultView result={result}/>)}
-      {result && result.kind!=='combined_query' && (
+      {result?.kind==='query_tables' && <ResultView result={result}/>}
+      {result?.kind==='query' && (
         <>
           <p>
             {result.metric.name} · v{result.metric.version}{' '}
