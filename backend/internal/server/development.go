@@ -125,7 +125,7 @@ func (s *Server) jobAction(c *gin.Context) {
 			return
 		}
 		if in.Action == "diagnose" {
-			proposal, err := s.Agent.Model.Diagnose(c.Request.Context(), gin.H{"error": prev.Error, "original": original, "current": j, "day": in.Day})
+			proposal, err := s.Agent.Diagnose(c.Request.Context(), gin.H{"error": prev.Error, "original": original, "current": j, "day": in.Day})
 			if failed(c, err) {
 				return
 			}

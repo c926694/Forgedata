@@ -29,11 +29,11 @@ func TestMCP(t *testing.T) {
 	}
 	db := platform.Open()
 	defer db.Close()
-	model, err := agent.NewModel("../../../skills")
+	runtime, err := agent.NewRuntime(db, agent.NewModel(), "../../../skills")
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(db, model)
+	s := New(db, runtime)
 	srv := httptest.NewServer(s.Router())
 	defer srv.Close()
 	ctx := t.Context()

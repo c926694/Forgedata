@@ -36,11 +36,11 @@ func TestAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	model, err := NewModel("../../../skills")
+	rt, err := NewRuntime(db, NewModel(), "../../../skills")
 	if err != nil {
 		t.Fatal(err)
 	}
-	rt := Runtime{Engine: query.Engine{DB: db}, Model: model}
+
 	req := Request{ConversationID: uuid.NewString()}
 	err = db.App.Get(&req.DatasetID, "SELECT id FROM datasets WHERE tenant_id=? AND name LIKE 'UCI Online Retail II%' AND active_batch IS NOT NULL LIMIT 1", p.Tenant)
 	if err != nil {
@@ -84,6 +84,17 @@ func TestAgent(t *testing.T) {
 	var events []Event
 	if err = json.Unmarshal(records[0].Events, &events); err != nil {
 		t.Fatal(err)
+	}
+	loaded := map[string]bool{}
+	for _, event := range events {
+		if event.Stage == "skill_loaded" {
+			loaded[event.Detail["action"].(string)] = true
+		}
+	}
+	for _, action := range []string{"analysis.plan", "sql.generate", "sql.review"} {
+		if !loaded[action] {
+			t.Fatalf("运行记录缺少 Skill %s", action)
+		}
 	}
 	claimed := 0
 	for _, e := range events {

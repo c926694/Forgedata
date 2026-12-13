@@ -6,7 +6,7 @@ import (
 	"github.com/c926694/Forgedata/backend/internal/agent"
 	"github.com/c926694/Forgedata/backend/internal/identity"
 	"github.com/c926694/Forgedata/backend/internal/platform"
-	"github.com/c926694/Forgedata/backend/internal/query"
+
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -21,8 +21,8 @@ type Server struct {
 	Agent *agent.Runtime
 }
 
-func New(d *platform.DB, model *agent.Model) *Server {
-	return &Server{d, identity.Store{DB: d.App}, &agent.Runtime{Engine: query.Engine{DB: d}, Model: model}}
+func New(d *platform.DB, runtime *agent.Runtime) *Server {
+	return &Server{d, identity.Store{DB: d.App}, runtime}
 }
 
 const cookie = "forgedata_go"

@@ -51,7 +51,8 @@ type Result struct {
 }
 type Runtime struct {
 	Engine  query.Engine
-	Model   *Model
+	model   *Model
+	skills  map[string]string
 	running sync.Map
 }
 type execution struct {

@@ -11,11 +11,11 @@ import (
 func main() {
 	db := platform.Open()
 	defer db.Close()
-	model, err := agent.NewModel("../skills")
+	runtime, err := agent.NewRuntime(db, agent.NewModel(), "../skills")
 	if err != nil {
 		log.Fatal(err)
 	}
-	app := server.New(db, model)
+	app := server.New(db, runtime)
 	if err := app.Auth.Bootstrap(context.Background()); err != nil {
 		log.Fatal(err)
 	}

@@ -23,11 +23,11 @@ func TestSession(t *testing.T) {
 	}
 	d := platform.Open()
 	defer d.Close()
-	model, err := agent.NewModel("../../../skills")
+	runtime, err := agent.NewRuntime(d, agent.NewModel(), "../../../skills")
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(d, model)
+	s := New(d, runtime)
 	if err := s.Auth.Bootstrap(t.Context()); err != nil {
 		t.Fatal(err)
 	}
