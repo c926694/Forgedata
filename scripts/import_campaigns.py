@@ -52,6 +52,19 @@ def summarize(campaign, sample, received, households, products, start, end):
                 products=sorted(items, key=lambda item: -item['matched']))
 
 
+def export_lines(transactions, matched, products):
+    transactions['campaign'] = [next(iter(ids)) if len(ids) == 1 else None
+                                for ids in (matched.get(index, ()) for index in transactions.index)]
+    lines = transactions.groupby(['date', 'basket_id', 'product_id']).agg(
+        quantity=('quantity', 'sum'), revenue=('sales_value', 'sum'), discount=('coupon_disc', 'sum'),
+        campaign=('campaign', 'first'), campaigns=('campaign', 'nunique'),
+    ).reset_index()
+    lines.loc[lines.campaigns != 1, 'campaign'] = None
+    lines['product'] = lines.product_id.map(products).fillna(lines.product_id)
+    lines[['date', 'basket_id', 'product_id', 'product', 'quantity', 'revenue', 'discount', 'campaign']].to_csv(
+        '.local/journey_lines.csv', index=False, header=False, float_format='%.2f')
+
+
 def main():
     campaigns = read_dataset('campaign_descriptions.rda')
     recipients = read_dataset('campaigns.rda')
@@ -63,7 +76,11 @@ def main():
     redemptions['date'] = pd.to_datetime(redemptions.redemption_date).dt.date
     matched = unique_redemptions(transactions, coupons, redemptions)
     households = set(transactions.household_id)
+    Path('.local').mkdir(exist_ok=True)
+    export_lines(transactions, matched, products)
     reports = []
+    sales = []
+    audiences = []
     for campaign in campaigns.itertuples(index=False):
         eligible = coupons.loc[coupons.campaign_id == campaign.campaign_id, 'product_id']
         start = pd.Timestamp(campaign.start_date).date()
@@ -72,8 +89,22 @@ def main():
         if sample.empty:
             continue
         sample['redeemed'] = [matched.get(index) == {campaign.campaign_id} for index in sample.index]
+        grouped = sample.groupby(['date', 'basket_id', 'product_id']).agg(
+            quantity=('quantity', 'sum'), revenue=('sales_value', 'sum'), redeemed=('redeemed', 'any'),
+        ).reset_index()
+        grouped['product'] = grouped.product_id.map(products).fillna(grouped.product_id)
+        grouped['campaign'] = campaign.campaign_id
+        grouped['redeemed'] = grouped.redeemed.astype(int)
+        sales.append(grouped[['campaign', 'date', 'basket_id', 'product_id', 'product', 'quantity', 'revenue', 'redeemed']])
         received = households & set(recipients.loc[recipients.campaign_id == campaign.campaign_id, 'household_id'])
         reports.append(summarize(campaign.campaign_id, sample, received, households, products, start, end))
+        for cohort in reports[-1]['audiences']:
+            selected = received if cohort['received'] else households - received
+            revenue = sample.loc[sample.household_id.isin(selected), 'sales_value'].sum()
+            audiences.append([campaign.campaign_id, int(cohort['received']), campaign.campaign_type, start, end,
+                              cohort['households'], cohort['purchasing_households'], cohort['orders'], cohort['units'], revenue])
+    pd.concat(sales).to_csv('.local/campaign_sales.csv', index=False, header=False, float_format='%.2f')
+    pd.DataFrame(audiences).to_csv('.local/campaign_audiences.csv', index=False, header=False, float_format='%.2f')
     Path('.local/campaigns.json').write_text(json.dumps(sorted(reports, key=lambda report: -report['matched']), allow_nan=False))
 
 

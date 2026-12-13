@@ -122,6 +122,10 @@ func (rt *Runtime) Run(parent context.Context, p identity.Principal, req Request
 		return Result{}, err
 	}
 	scope.Source = req.Source
+	scope.Domain = req.Domain
+	if scope.IsMarketing() && len(scope.Stores) > 0 {
+		return Result{}, errors.New("当前门店授权不支持营销明细")
+	}
 	scope.RequireMatches = req.Editor == nil && req.InitialSQL == ""
 	if req.evaluationBatch != "" && req.evaluationBatch != scope.Batch {
 		return Result{}, fmt.Errorf("评测批次已更换")
@@ -130,7 +134,7 @@ func (rt *Runtime) Run(parent context.Context, p identity.Principal, req Request
 	r := &execution{Runtime: rt, Request: req, id: uuid.NewString(), scope: scope, notify: notify, evidence: []Evidence{}}
 	if req.Editor != nil {
 		r.scope.Day = req.Editor.Day
-	} else if req.evaluationBatch == "" {
+	} else if req.evaluationBatch == "" && !scope.IsMarketing() {
 		// 评测只使用用例内的对话，个人设置可能在评测期间变化。
 		if err = rt.Engine.DB.App.SelectContext(ctx, &r.preferences, "SELECT name,value FROM preferences WHERE tenant_id=? AND account_id=? AND dataset_id=?", p.Tenant, p.Account, req.DatasetID); err != nil {
 			return Result{}, err

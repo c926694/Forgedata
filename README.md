@@ -22,7 +22,7 @@ python -m uvicorn scripts.local_embeddings:app --host 127.0.0.1 --port 21435
 
 ## 营销活动
 
-在项目根目录使用安装了 pandas 和 pyreadr 的 Python 环境执行 `python scripts/import_campaigns.py 数据目录`。数据目录应包含 Complete Journey 的 campaign_descriptions.rda、campaigns.rda、coupons.rda、coupon_redemptions.rda、products.rda 和 transactions.rds。API 从 `.local/campaigns.json` 读取公开样本统计。
+在项目根目录使用安装了 pandas 和 pyreadr 的 Python 环境执行 `python scripts/import_campaigns.py 数据目录`。数据目录应包含 Complete Journey 的 campaign_descriptions.rda、campaigns.rda、coupons.rda、coupon_redemptions.rda、products.rda 和 transactions.rds。API 从 `.local/campaigns.json` 读取公开样本统计。在 `backend` 目录运行 `go run ./cmd/journey`，将同一次生成的三个 CSV 导入 MySQL。该命令在一个事务中刷新 `journey_lines`、`campaign_sales` 和 `campaign_audiences`。拥有整个数据集访问权限的账号可以在问数页面选择营销业务域。
 
 ## 启动前端
 

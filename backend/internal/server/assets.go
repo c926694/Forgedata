@@ -17,6 +17,14 @@ func sources(scope query.Scope) []gin.H {
 		metrics[k] = append(metrics[k], m)
 	}
 	rows := []gin.H{{"name": "retail_lines", "asset": "retail_lines", "domain": "零售", "process": "交易", "description": "零售交易明细", "columns": query.Columns, "metrics": metrics["retail_lines"]}}
+	if len(scope.Stores) == 0 {
+		for name, src := range query.Marketing {
+			if metrics[name] == nil {
+				metrics[name] = []any{}
+			}
+			rows = append(rows, gin.H{"name": name, "asset": "forgedata." + name, "domain": "营销", "process": "活动分析", "description": src.Description, "columns": src.Columns, "metrics": metrics[name]})
+		}
+	}
 	for name, output := range scope.Outputs {
 		cols := map[string]string{}
 		for _, col := range output.Columns {
@@ -34,15 +42,28 @@ func (s *Server) assets(c *gin.Context) {
 	if failed(c, err) {
 		return
 	}
-	var fields []json.RawMessage
-	if failed(c, s.App.SelectContext(c, &fields, "SELECT JSON_OBJECT('attname',COLUMN_NAME,'description',COLUMN_COMMENT,'type',COLUMN_TYPE,'attnotnull',IF(IS_NULLABLE='NO',1,0)) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='retail_lines' ORDER BY ORDINAL_POSITION")) {
-		return
+	names := []string{"retail_lines"}
+	if len(scope.Stores) == 0 {
+		for name := range query.Marketing {
+			names = append(names, name)
+		}
 	}
-	var size int64
-	if failed(c, s.App.GetContext(c, &size, "SELECT DATA_LENGTH+INDEX_LENGTH FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='retail_lines'")) {
-		return
+	out := []gin.H{}
+	for _, name := range names {
+		var fields []json.RawMessage
+		if failed(c, s.App.SelectContext(c, &fields, "SELECT JSON_OBJECT('attname',COLUMN_NAME,'description',COLUMN_COMMENT,'type',COLUMN_TYPE,'attnotnull',IF(IS_NULLABLE='NO',1,0)) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? ORDER BY ORDINAL_POSITION", name)) {
+			return
+		}
+		var size int64
+		if failed(c, s.App.GetContext(c, &size, "SELECT DATA_LENGTH+INDEX_LENGTH FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?", name)) {
+			return
+		}
+		batch := scope.Batch
+		if name != "retail_lines" {
+			batch = "Complete Journey 2017"
+		}
+		out = append(out, gin.H{"name": name, "batch": batch, "owner": "forgedata", "bytes": size, "fields": fields, "partitions": []any{}})
 	}
-	out := []gin.H{{"name": "retail_lines", "batch": scope.Batch, "owner": "forgedata", "bytes": size, "fields": fields, "partitions": []any{}}}
 	for name, o := range scope.Outputs {
 		cols := []gin.H{}
 		for _, col := range o.Columns {

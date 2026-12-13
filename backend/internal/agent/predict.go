@@ -83,7 +83,7 @@ func (r *execution) selectSkills(ctx context.Context, a role, action string, inp
 	if len(r.skills.summaries) == 0 {
 		return nil, nil
 	}
-	task := Data{"role": a.Name, "responsibility": a.Prompt, "skills": r.skills.summaries}
+	task := Data{"domain": r.Domain, "source": r.Source, "role": a.Name, "responsibility": a.Prompt, "skills": r.skills.summaries}
 	if data, ok := input.(Data); ok {
 		for _, k := range []string{"question", "error"} {
 			if value, ok := data[k]; ok {

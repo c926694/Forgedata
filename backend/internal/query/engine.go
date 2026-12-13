@@ -22,6 +22,7 @@ import (
 )
 
 type Scope struct {
+	Domain                      string
 	From, To                    string
 	Filter                      Filter
 	RequireMatches              bool
@@ -110,8 +111,7 @@ func (v *inspector) Enter(node ast.Node) (ast.Node, bool) {
 			v.sum = true
 		}
 	case *ast.TableName:
-		_, allowed := v.scope.Outputs[n.Name.O]
-		if n.Schema.O != "" || n.Name.O != "retail_lines" && !allowed || v.scope.Source != "" && v.scope.Source != n.Name.O {
+		if n.Schema.O != "" || !v.scope.allows(n.Name.O) {
 			v.err = errors.New("该数据表不在可查询范围内")
 		} else {
 			v.scope.Source = n.Name.O
@@ -170,6 +170,9 @@ func (s *Scope) prepare(statement string) (string, []any, error) {
 	normalized, err := s.Inspect(statement)
 	if err != nil {
 		return "", nil, err
+	}
+	if src, ok := Marketing[s.Source]; ok {
+		return s.bindMarketing(src, normalized)
 	}
 	if output, ok := s.Outputs[s.Source]; ok {
 		return output.bind(normalized)
