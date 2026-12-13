@@ -224,7 +224,7 @@ func (s *Server) proposal(c *gin.Context) {
 				return
 			}
 		}
-		if !s.validateCatalog(c, dataset, doc) {
+		if failed(c, versionMetrics(st.Draft, doc)) || !s.validateCatalog(c, dataset, doc) {
 			return
 		}
 		y, err := yaml.Marshal(doc)

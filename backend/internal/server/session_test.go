@@ -146,6 +146,22 @@ func TestSession(t *testing.T) {
 	if !strings.Contains(string(result), "成交单数") {
 		t.Fatal("发布后未找到别名")
 	}
+	metric := map[string]any{"id": "units", "formula": "SUM(quantity)", "dimensions": []string{"country"}, "name": "含退货销量", "description": "交易净件数", "aliases": []string{"净件数"}}
+	var edited struct{ Version int }
+	for range 2 {
+		request("PUT", "admin/"+path+"/metric", tenant, metric, 200, &edited)
+		if edited.Version != 2 {
+			t.Fatal(edited)
+		}
+	}
+	dimension := map[string]any{"field": "country", "name": "交易市场", "description": "交易所属市场", "aliases": []string{"市场"}, "enabled": true}
+	request("PUT", "admin/"+path+"/dimension", tenant, dimension, 200, nil)
+	dimension["enabled"] = false
+	request("PUT", "admin/"+path+"/dimension", tenant, dimension, 400, nil)
+	request("GET", "admin/"+path+"/catalog-draft", tenant, nil, 200, &result)
+	if !strings.Contains(string(result), "交易市场") {
+		t.Fatal("缺少维度变更")
+	}
 	var job struct{ ID string }
 	request("POST", "admin/development/save", tenant, map[string]any{"datasetId": ds.ID, "name": "订单计数", "layer": "ads", "sql": "SELECT COUNT(*) AS total FROM retail_lines"}, 201, &job)
 	defer d.App.Exec("DELETE FROM jobs WHERE id=?", job.ID)

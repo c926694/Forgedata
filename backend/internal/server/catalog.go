@@ -6,6 +6,9 @@ import (
 	"github.com/c926694/Forgedata/backend/internal/retrieval"
 	"github.com/gin-gonic/gin"
 	"github.com/goccy/go-yaml"
+	"reflect"
+	"slices"
+	"strings"
 )
 
 type catalogState struct {
@@ -18,6 +21,8 @@ type catalogState struct {
 func (s *Server) catalogRoutes(api *gin.RouterGroup) {
 	g := api.Group("/admin/datasets/:id", admin)
 	g.GET("/catalog-draft", s.editDraft)
+	g.PUT("/metric", s.editDraft)
+	g.PUT("/dimension", s.editDraft)
 	g.PUT("/catalog-draft", s.editDraft)
 	g.POST("/publish", s.editDraft)
 	g.POST("/refresh-values", func(c *gin.Context) {
@@ -73,6 +78,81 @@ func (s *Server) validateCatalog(c *gin.Context, id string, doc query.Document) 
 	}
 	return true
 }
+func editItem(c *gin.Context, doc *query.Document) (query.Entry, bool) {
+	var in struct {
+		ID          string `binding:"omitempty,max=64"`
+		Field       string
+		Name        string   `binding:"required,max=80"`
+		Description string   `binding:"required,max=2000"`
+		Aliases     []string `binding:"required,max=20,dive,required,max=120"`
+		Enabled     *bool
+		Formula     string
+		Dimensions  []string
+		Unit        string `binding:"max=24"`
+	}
+	if !bind(c, &in) {
+		return nil, false
+	}
+	metric := strings.HasSuffix(c.FullPath(), "/metric")
+	key, value, rows := "field", in.Field, &doc.Dimensions
+	item := query.Entry{"name": in.Name, "description": in.Description, "aliases": in.Aliases, "enabled": in.Enabled == nil || *in.Enabled}
+	if metric {
+		if in.ID == "" || in.Formula == "" || len(in.Dimensions) == 0 {
+			fail(c, 400, "请提供指标编号、公式和维度")
+			return nil, false
+		}
+		key, value, rows = "id", in.ID, &doc.Metrics
+		item["formula"] = in.Formula
+		item["dimensions"] = in.Dimensions
+		if in.Unit != "" {
+			item["unit"] = in.Unit
+		}
+	} else if in.Enabled == nil || !slices.Contains(query.Dimensions, in.Field) {
+		fail(c, 400, "请提供有效维度及启用状态")
+		return nil, false
+	}
+	item[key] = value
+	idx := slices.IndexFunc(*rows, func(v query.Entry) bool { return v[key] == value })
+	if idx < 0 {
+		*rows = append(*rows, item)
+	} else {
+		(*rows)[idx] = item
+	}
+	return item, true
+}
+
+// 指标版本只在该指标的定义变化时递增。
+func versionMetrics(previous []byte, doc query.Document) error {
+	var old, now query.Document
+	if err := json.Unmarshal(previous, &old); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		return err
+	}
+	if err = json.Unmarshal(raw, &now); err != nil {
+		return err
+	}
+	for i, m := range now.Metrics {
+		version := 1
+		for _, v := range old.Metrics {
+			if v["id"] == m["id"] {
+				if n, ok := v["version"].(float64); ok {
+					version = int(n)
+				}
+				delete(m, "version")
+				delete(v, "version")
+				if !reflect.DeepEqual(m, v) {
+					version++
+				}
+				break
+			}
+		}
+		doc.Metrics[i]["version"] = version
+	}
+	return nil
+}
 func (s *Server) editDraft(c *gin.Context) {
 	id := c.Param("id")
 	d, ok := s.getDataset(c, id)
@@ -85,13 +165,27 @@ func (s *Server) editDraft(c *gin.Context) {
 	}
 	if c.Request.Method != "GET" {
 		var in struct {
-			Revision int
+			Revision *int
 			Yaml     string
 		}
-		if !bind(c, &in) {
-			return
+		var item query.Entry
+		var draft query.Document
+		single := strings.HasSuffix(c.FullPath(), "/metric") || strings.HasSuffix(c.FullPath(), "/dimension")
+		if single {
+			if failed(c, json.Unmarshal(st.Draft, &draft)) {
+				return
+			}
+			var ok bool
+			item, ok = editItem(c, &draft)
+			if !ok {
+				return
+			}
+		} else if c.Request.ContentLength != 0 || c.Request.Method == "PUT" {
+			if !bind(c, &in) {
+				return
+			}
 		}
-		if st.Revision != in.Revision {
+		if in.Revision != nil && st.Revision != *in.Revision || !single && c.Request.Method == "PUT" && in.Revision == nil {
 			fail(c, 409, "目录已更新")
 			return
 		}
@@ -111,15 +205,20 @@ func (s *Server) editDraft(c *gin.Context) {
 			if failed(c, retrieval.Publish(c, retrieval.Collection(id, st.Revision), metrics, &doc)) {
 				return
 			}
-			_, err = s.App.ExecContext(c, "UPDATE catalogs SET published=draft,published_revision=revision WHERE dataset_id=? AND revision=?", id, in.Revision)
+			_, err = s.App.ExecContext(c, "UPDATE catalogs SET published=draft,published_revision=revision WHERE dataset_id=? AND revision=?", id, st.Revision)
 			if !failed(c, err) {
 				c.JSON(200, st)
 			}
 			return
 		}
-		var doc query.Document
-		if err := yaml.Unmarshal([]byte(in.Yaml), &doc); err != nil {
-			fail(c, 400, err.Error())
+		if !single {
+			if err := yaml.Unmarshal([]byte(in.Yaml), &draft); err != nil {
+				fail(c, 400, err.Error())
+				return
+			}
+		}
+		doc := draft
+		if failed(c, versionMetrics(st.Draft, doc)) {
 			return
 		}
 		if !s.validateCatalog(c, id, doc) {
@@ -129,7 +228,7 @@ func (s *Server) editDraft(c *gin.Context) {
 		if failed(c, err) {
 			return
 		}
-		res, err := s.App.ExecContext(c, "UPDATE catalogs SET draft=?,revision=revision+1 WHERE dataset_id=? AND revision=?", data, id, in.Revision)
+		res, err := s.App.ExecContext(c, "UPDATE catalogs SET draft=?,revision=revision+1 WHERE dataset_id=? AND revision=?", data, id, st.Revision)
 		if failed(c, err) {
 			return
 		}
@@ -139,6 +238,10 @@ func (s *Server) editDraft(c *gin.Context) {
 		}
 		if n == 0 {
 			fail(c, 409, "目录已更新")
+			return
+		}
+		if single {
+			c.JSON(200, item)
 			return
 		}
 		st.Draft = data
