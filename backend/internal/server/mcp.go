@@ -31,10 +31,11 @@ func (s *Server) mcp(c *gin.Context) {
 		return nil, out, err
 	})
 	mcp.AddTool(srv, &mcp.Tool{Name: "get_metric_definition", Description: "读取指标定义"}, func(ctx context.Context, _ *mcp.CallToolRequest, in metricInput) (*mcp.CallToolResult, query.Metric, error) {
-		if _, err := engine.Scope(ctx, p, in.Dataset); err != nil {
+		scope, err := engine.Scope(ctx, p, in.Dataset)
+		if err != nil {
 			return nil, query.Metric{}, err
 		}
-		m, err := query.Definition(in.Metric)
+		m, err := scope.Definition(in.Metric)
 		return nil, m, err
 	})
 	mcp.AddTool(srv, &mcp.Tool{Name: "query_metrics", Description: "执行参数化指标查询"}, func(ctx context.Context, _ *mcp.CallToolRequest, in query.Plan) (*mcp.CallToolResult, query.Table, error) {

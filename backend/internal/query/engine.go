@@ -3,6 +3,7 @@ package query
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +22,9 @@ import (
 )
 
 type Scope struct {
+	Revision                    int
+	Catalog                     []Metric
+	Document                    *Document
 	Tenant, Dataset, Batch, Day string
 	Stores                      []string
 }
@@ -47,6 +51,26 @@ func (e Engine) Scope(ctx context.Context, p identity.Principal, id string) (Sco
 	}
 	scope := Scope{Tenant: p.Tenant, Dataset: id, Stores: stores}
 	err := e.DB.App.GetContext(ctx, &scope.Batch, "SELECT active_batch FROM datasets WHERE id=? AND tenant_id=? AND active_batch IS NOT NULL", id, p.Tenant)
+	if err != nil {
+		return scope, err
+	}
+	scope.Catalog = Metrics
+	var version struct {
+		Published []byte
+		Revision  int
+	}
+	err = e.DB.App.GetContext(ctx, &version, "SELECT published,published_revision AS revision FROM catalogs WHERE dataset_id=? AND published IS NOT NULL", id)
+	if err == sql.ErrNoRows {
+		return scope, nil
+	}
+	if err != nil {
+		return scope, err
+	}
+	scope.Revision = version.Revision
+	if err = json.Unmarshal(version.Published, &scope.Document); err != nil {
+		return scope, err
+	}
+	scope.Catalog, err = scope.Document.Active()
 	return scope, err
 }
 

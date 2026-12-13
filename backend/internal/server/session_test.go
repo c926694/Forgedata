@@ -119,6 +119,39 @@ func TestSession(t *testing.T) {
 			t.Fatal(evidence)
 		}
 	})
+	var ds struct{ ID string }
+	request("POST", "admin/datasets", tenant, map[string]string{"name": "目录验证" + item.ID, "source": "UCI Online Retail II"}, 201, &ds)
+	defer d.App.Exec("DELETE FROM datasets WHERE id=?", ds.ID)
+	defer d.App.Exec("DELETE FROM catalogs WHERE dataset_id=?", ds.ID)
+	defer d.App.Exec("DELETE FROM proposals WHERE dataset_id=?", ds.ID)
+	var batch string
+	if err = d.App.Get(&batch, "SELECT active_batch FROM datasets WHERE tenant_id=? AND active_batch IS NOT NULL AND name LIKE 'UCI Online Retail II%' LIMIT 1", tenant); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = d.App.Exec("UPDATE datasets SET active_batch=? WHERE id=?", batch, ds.ID); err != nil {
+		t.Fatal(err)
+	}
+	path := "datasets/" + ds.ID
+	var row suggestion
+	request("POST", path+"/catalog-proposals", tenant, nil, 201, &row)
+	proposal := path + "/catalog-proposals/" + row.ID
+	request("POST", proposal+"/turn", tenant, map[string]any{"text": "为 orders 添加别名 成交单数，保留原有别名", "version": 1}, 200, nil)
+	request("GET", proposal, tenant, nil, 200, &row)
+	if !row.Ready || !strings.Contains(row.YAML, "成交单数") {
+		t.Fatal(row.Messages)
+	}
+	request("POST", proposal+"/submit", tenant, map[string]int{"version": row.Version}, 200, &row)
+	request("POST", "admin/"+proposal+"/review", tenant, map[string]any{"version": row.Version, "decision": "accept", "revision": 0}, 200, &row)
+	var result json.RawMessage
+	request("GET", "catalog/"+ds.ID, tenant, nil, 200, &result)
+	if strings.Contains(string(result), "成交单数") {
+		t.Fatal("草稿提前生效")
+	}
+	request("POST", "admin/"+path+"/publish", tenant, map[string]int{"revision": 1}, 200, nil)
+	request("GET", "catalog/"+ds.ID, tenant, nil, 200, &result)
+	if !strings.Contains(string(result), "成交单数") {
+		t.Fatal("发布后未找到别名")
+	}
 	request("POST", "logout", "", nil, 204, nil)
 	request("GET", "profile", "", nil, 401, nil)
 	if _, err := d.Reader.Exec("UPDATE retail_lines SET quantity=quantity WHERE 0"); err == nil {

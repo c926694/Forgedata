@@ -86,6 +86,12 @@ func vectors(ctx context.Context, texts []string) ([][]float32, error) {
 
 // 同一份指标与字段定义供所有零售数据集使用，实际交易取值按批次独立索引。
 func Catalog(ctx context.Context) error {
+	return Publish(ctx, collection, query.Metrics, nil)
+}
+func Collection(id string, revision int) string {
+	return fmt.Sprintf("catalog_%s_%d", strings.ReplaceAll(id, "-", ""), revision)
+}
+func Publish(ctx context.Context, collection string, metrics []query.Metric, doc *query.Document) error {
 	var state struct{ Has bool }
 	if err := request(ctx, "POST", milvus+"collections/has", obj{"collectionName": collection}, &state); err != nil {
 		return err
@@ -96,12 +102,25 @@ func Catalog(ctx context.Context) error {
 		}
 	}
 	texts := []string{}
-	for _, m := range query.Metrics {
+	for _, m := range metrics {
 		texts = append(texts, m.ID+" "+m.Name+" "+m.Description+" "+strings.Join(m.Aliases, " "))
 	}
 	fields := []string{}
 	for k, v := range query.Columns {
 		fields = append(fields, k+" "+v)
+	}
+	if doc != nil {
+		fields = nil
+		for _, col := range doc.Tables[0].Columns {
+			if col["enabled"] == true {
+				fields = append(fields, fmt.Sprint(col["name"], " ", col["description"], " ", col["aliases"]))
+			}
+		}
+		for _, dim := range doc.Dimensions {
+			if dim["enabled"] == true {
+				fields = append(fields, fmt.Sprint(dim["field"], " ", dim["name"], " ", dim["aliases"]))
+			}
+		}
 	}
 	sort.Strings(fields)
 	texts = append(texts, fields...)
@@ -112,7 +131,7 @@ func Catalog(ctx context.Context) error {
 	docs := []obj{}
 	for i, text := range texts {
 		kind := "metric"
-		if i >= len(query.Metrics) {
+		if i >= len(metrics) {
 			kind = "field"
 		}
 		docs = append(docs, obj{"id": i + 1, "vector": vecs[i], "kind": kind, "description": text})

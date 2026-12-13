@@ -7,7 +7,13 @@ import (
 
 type role struct{ Name, Prompt string }
 
+func (rt *Runtime) EditCatalog(ctx context.Context, input Data, out any) error {
+	r := execution{Runtime: rt}
+	return r.predict(ctx, "edit_catalog", "按 Skill 返回建议。", input, out)
+}
+
 var agents = map[string]role{
+	"edit_catalog":  {"CatalogAgent", "根据成员要求编辑目录副本。"},
 	"diagnose":      {"DiagnosisAgent", "分析失败的只读数据任务，给出人工审核建议。"},
 	"intent":        {"RouterAgent", "识别问数请求。"},
 	"sql.generate":  {"SQLAgent", "按请求生成 MySQL 查询。"},

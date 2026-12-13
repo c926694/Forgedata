@@ -10,6 +10,10 @@ type Matches struct{ Metrics, Fields, Values []obj }
 
 func Search(ctx context.Context, scope query.Scope, question string) (Matches, error) {
 	var m Matches
+	name := collection
+	if scope.Document != nil {
+		name = Collection(scope.Dataset, scope.Revision)
+	}
 	g, work := errgroup.WithContext(ctx)
 	g.Go(func() error {
 		filters := []obj{}
@@ -40,7 +44,7 @@ func Search(ctx context.Context, scope query.Scope, question string) (Matches, e
 		searches, sub := errgroup.WithContext(work)
 		for kind, target := range map[string]*[]obj{"metric": &m.Metrics, "field": &m.Fields} {
 			searches.Go(func() error {
-				body := obj{"collectionName": collection, "data": vecs, "filter": "kind == '" + kind + "'", "outputFields": []string{"description"}, "limit": 4, "consistencyLevel": "Strong"}
+				body := obj{"collectionName": name, "data": vecs, "filter": "kind == '" + kind + "'", "outputFields": []string{"description"}, "limit": 4, "consistencyLevel": "Strong"}
 				return request(sub, "POST", milvus+"entities/search", body, target)
 			})
 		}

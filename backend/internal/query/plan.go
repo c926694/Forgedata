@@ -22,8 +22,8 @@ type Plan struct {
 	Filters    []Filter `json:"filters,omitempty"`
 }
 
-func Definition(id string) (Metric, error) {
-	for _, m := range Metrics {
+func (scope Scope) Definition(id string) (Metric, error) {
+	for _, m := range scope.Catalog {
 		if m.ID == id {
 			return m, nil
 		}
@@ -34,7 +34,7 @@ func Definition(id string) (Metric, error) {
 // 只有目录中的标识符可以进入查询模板，所有取值都通过参数绑定。
 func (e Engine) Metric(ctx context.Context, scope Scope, p Plan) (Table, error) {
 	var t Table
-	metric, err := Definition(p.MetricID)
+	metric, err := scope.Definition(p.MetricID)
 	if err != nil {
 		return t, err
 	}
@@ -46,7 +46,7 @@ func (e Engine) Metric(ctx context.Context, scope Scope, p Plan) (Table, error) 
 			columns = append(columns, "DATE_FORMAT(occurred_on,'%Y-%m') AS month")
 		case d == "day":
 			columns = append(columns, "occurred_on AS day")
-		case slices.Contains(Dimensions, d):
+		case slices.Contains(metric.Dimensions, d):
 			columns = append(columns, d)
 		default:
 			return t, errors.New("未知分组")

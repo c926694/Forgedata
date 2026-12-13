@@ -76,6 +76,7 @@ func (s *Server) Router() *gin.Engine {
 	api.POST("/mcp", s.mcp)
 	s.queryRoutes(api)
 	s.agentRoutes(api)
+	s.catalogRoutes(api)
 	s.developmentRoutes(api)
 	api.GET("/datasets", s.datasets)
 	api.POST("/admin/datasets", admin, s.newDataset)

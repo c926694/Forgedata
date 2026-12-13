@@ -28,7 +28,21 @@ func (s *Server) catalog(c *gin.Context) {
 	for _, f := range query.Dimensions {
 		dimensions = append(dimensions, gin.H{"field": f, "name": query.Columns[f], "description": query.Columns[f], "aliases": []string{}, "enabled": true})
 	}
-	c.JSON(200, gin.H{"dataset": d, "snapshot": gin.H{"id": d.Batch, "metrics": query.Metrics, "dimensions": dimensions, "data_at": date}})
+	metrics := query.Metrics
+	if d.Batch != nil {
+		scope, err := s.Agent.Engine.Scope(c, principal(c), d.ID)
+		if failed(c, err) {
+			return
+		}
+		metrics = scope.Catalog
+		if scope.Document != nil {
+			dimensions = nil
+			for _, v := range scope.Document.Dimensions {
+				dimensions = append(dimensions, gin.H(v))
+			}
+		}
+	}
+	c.JSON(200, gin.H{"dataset": d, "snapshot": gin.H{"id": d.Batch, "metrics": metrics, "dimensions": dimensions, "data_at": date}})
 }
 func (s *Server) sources(c *gin.Context) {
 	if _, ok := s.getDataset(c, c.Param("id")); !ok {
