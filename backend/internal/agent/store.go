@@ -65,7 +65,7 @@ func (rt *Runtime) Records(ctx context.Context, p identity.Principal, id, conver
 func (r *execution) begin(ctx context.Context, p identity.Principal) error {
 	db := r.Engine.DB.App
 	key := scopeKey(r.scope.Stores)
-	if r.ConversationID != "" {
+	if r.ConversationID != "" && r.profile != "memory_disabled" {
 		err := db.SelectContext(ctx, &r.history, `SELECT question,result->>'$.message' AS message,COALESCE(result->>'$.sql','') AS `+"`sql`"+` FROM runs WHERE tenant_id=? AND account_id=? AND conversation_id=? AND dataset_id=? AND access_scope=? AND status='succeeded' ORDER BY created_at DESC LIMIT 6`, p.Tenant, p.Account, r.ConversationID, r.DatasetID, key)
 		if err != nil {
 			return err

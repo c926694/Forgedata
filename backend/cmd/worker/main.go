@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"github.com/c926694/Forgedata/backend/internal/agent"
 	"github.com/c926694/Forgedata/backend/internal/development"
 	"github.com/c926694/Forgedata/backend/internal/imports"
 	"github.com/c926694/Forgedata/backend/internal/platform"
@@ -21,6 +22,11 @@ func main() {
 		log.Fatal(err)
 	}
 	mux := asynq.NewServeMux()
+	rt, err := agent.NewRuntime(d, agent.NewModel(), "../skills")
+	if err != nil {
+		log.Fatal(err)
+	}
+	mux.HandleFunc(agent.Evaluation, rt.Evaluate)
 	runner := development.Runner{Engine: query.Engine{DB: d}}
 	mux.Handle(development.Task, runner)
 	mux.Handle(development.Clock, runner)

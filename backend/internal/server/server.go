@@ -77,6 +77,8 @@ func (s *Server) Router() *gin.Engine {
 	s.queryRoutes(api)
 	s.agentRoutes(api)
 	s.catalogRoutes(api)
+	api.GET("/admin/evaluations", admin, s.evaluations)
+	api.POST("/admin/evaluations", admin, s.evaluations)
 	s.developmentRoutes(api)
 	api.GET("/datasets", s.datasets)
 	api.POST("/admin/datasets", admin, s.newDataset)

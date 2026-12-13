@@ -22,6 +22,7 @@ import (
 )
 
 type Scope struct {
+	NoCache                     bool
 	Revision                    int
 	Catalog                     []Metric
 	Document                    *Document
@@ -173,18 +174,21 @@ func (e Engine) run(ctx context.Context, s Scope, q string, args []any, start ti
 		return t, err
 	}
 	key := fmt.Sprintf("result:%x", sha256.Sum256(keyData))
-	b, err := e.DB.Cache.Get(ctx, key).Bytes()
-	if err == nil {
-		if err = json.Unmarshal(b, &t); err != nil {
+	var b []byte
+	if !s.NoCache {
+		b, err = e.DB.Cache.Get(ctx, key).Bytes()
+		if err == nil {
+			if err = json.Unmarshal(b, &t); err != nil {
+				return t, err
+			}
+			t.Cached = true
+			monitoring.Queries.WithLabelValues("true").Inc()
+			t.Elapsed = time.Since(start).Milliseconds()
+			return t, nil
+		}
+		if !errors.Is(err, redis.Nil) {
 			return t, err
 		}
-		t.Cached = true
-		monitoring.Queries.WithLabelValues("true").Inc()
-		t.Elapsed = time.Since(start).Milliseconds()
-		return t, nil
-	}
-	if !errors.Is(err, redis.Nil) {
-		return t, err
 	}
 	rows, err := e.DB.Reader.QueryxContext(ctx, q, args...)
 	monitoring.Queries.WithLabelValues("false").Inc()
@@ -223,6 +227,9 @@ func (e Engine) run(ctx context.Context, s Scope, q string, args []any, start ti
 		return t, err
 	}
 	t.Elapsed = time.Since(start).Milliseconds()
+	if s.NoCache {
+		return t, nil
+	}
 	b, err = json.Marshal(t)
 	if err != nil {
 		return t, err

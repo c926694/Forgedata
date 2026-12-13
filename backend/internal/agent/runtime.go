@@ -34,13 +34,15 @@ type Editor struct {
 	History []Turn `json:"history" binding:"max=6"`
 }
 type Request struct {
-	DatasetID      string  `json:"datasetId" binding:"required,uuid"`
-	ConversationID string  `json:"conversationId" binding:"omitempty,uuid"`
-	Question       string  `json:"question" binding:"required,max=1000"`
-	Source         string  `json:"source"`
-	Domain         string  `json:"domain"`
-	Editor         *Editor `json:"editor"`
-	InitialSQL     string  `json:"initialSql" binding:"max=16000"`
+	evaluationBatch string
+	profile         string
+	DatasetID       string  `json:"datasetId" binding:"required,uuid"`
+	ConversationID  string  `json:"conversationId" binding:"omitempty,uuid"`
+	Question        string  `json:"question" binding:"required,max=1000"`
+	Source          string  `json:"source"`
+	Domain          string  `json:"domain"`
+	Editor          *Editor `json:"editor"`
+	InitialSQL      string  `json:"initialSql" binding:"max=16000"`
 }
 type Result struct {
 	ID      string `json:"id"`
@@ -109,11 +111,17 @@ func (rt *Runtime) Run(parent context.Context, p identity.Principal, req Request
 	if err != nil {
 		return Result{}, err
 	}
+	if req.evaluationBatch != "" && req.evaluationBatch != scope.Batch {
+		return Result{}, fmt.Errorf("评测批次已更换")
+	}
+	scope.NoCache = req.profile == "baseline" || req.profile == "memory_disabled"
 	r := &execution{Runtime: rt, Request: req, id: uuid.NewString(), scope: scope, notify: notify, evidence: []Evidence{}}
 	if req.Editor != nil {
 		r.scope.Day = req.Editor.Day
-	} else if err = rt.Engine.DB.App.SelectContext(ctx, &r.preferences, "SELECT name,value FROM preferences WHERE tenant_id=? AND account_id=? AND dataset_id=?", p.Tenant, p.Account, req.DatasetID); err != nil {
-		return Result{}, err
+	} else if req.profile != "memory_disabled" {
+		if err = rt.Engine.DB.App.SelectContext(ctx, &r.preferences, "SELECT name,value FROM preferences WHERE tenant_id=? AND account_id=? AND dataset_id=?", p.Tenant, p.Account, req.DatasetID); err != nil {
+			return Result{}, err
+		}
 	}
 	if err = r.begin(ctx, p); err != nil {
 		return Result{}, err
