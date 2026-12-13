@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/c926694/Forgedata/backend/internal/identity"
 	"github.com/c926694/Forgedata/backend/internal/monitoring"
+	"github.com/c926694/Forgedata/backend/internal/platform"
 	"github.com/c926694/Forgedata/backend/internal/query"
 	"github.com/c926694/Forgedata/backend/internal/retrieval"
 	"github.com/google/uuid"
@@ -54,9 +55,18 @@ type Result struct {
 type Runtime struct {
 	Engine  query.Engine
 	model   *Model
-	skills  map[string]string
+	skills  skillCatalog
 	running sync.Map
 }
+
+func NewRuntime(db *platform.DB, model *Model, root string) (*Runtime, error) {
+	skills, err := discoverSkills(root)
+	if err != nil {
+		return nil, err
+	}
+	return &Runtime{Engine: query.Engine{DB: db}, model: model, skills: skills}, nil
+}
+
 type execution struct {
 	*Runtime
 	Request

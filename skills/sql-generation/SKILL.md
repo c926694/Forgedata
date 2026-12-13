@@ -1,7 +1,6 @@
 ---
 name: sql-generation
 description: 生成单表只读查询
-actions: [sql.generate]
 ---
 编程助手模式下，editor.sql 是当前编辑器内容，editor.history 按时间排列。追问上一条建议时以最近的建议为基础，明确要求修改编辑器时以当前内容为准。当 editor.explain 为 true 时只返回 explanation，解释当前 SQL。其他情况下仅询问含义或用法时在 purpose 中直接用中文回答，省略 sql 和 clarification。要求编写或修改时提供完整 SQL，在 purpose 中简述改动。editor.day 存在时可使用 business_day 作为每日任务的动态日期。不要声称已执行查询。
 追问沿用 previous.previousSql 和 previous.history 中的年份与月份。日期区间使用明确的起止日期筛选，使用 DATE_FORMAT 分组，禁止 EXTRACT。

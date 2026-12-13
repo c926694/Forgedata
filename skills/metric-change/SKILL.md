@@ -1,9 +1,6 @@
 ---
 name: metric-change
 description: 对比同一指标在两个时段或两个筛选范围内的结果，解释增减和可能的贡献项。
-actions:
-  - compare_results
-  - explain_change
 contributionReference: references/contributions.md
 ---
 

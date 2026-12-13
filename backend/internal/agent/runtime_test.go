@@ -117,6 +117,19 @@ func TestAgent(t *testing.T) {
 		}
 		return res
 	}
+	var selected bool
+	req.Question = "你好"
+	hello, err := rt.Run(ctx, p, req, func(e Event) {
+		if e.Stage == "skills_selected" {
+			selected = true
+		}
+		if e.Stage == "skill_loaded" {
+			t.Errorf("简单问候加载了 %v", e.Detail)
+		}
+	})
+	if err != nil || !selected || hello.Status != "succeeded" {
+		t.Fatal(hello, err)
+	}
 	for i, q := range []string{"日本的销量是多少？只返回一列销量。", "换成法国，其他条件不变。"} {
 		res := ask(q)
 		rows := res.Payload.(query.Table).Rows

@@ -177,7 +177,7 @@ func (s *Server) proposal(c *gin.Context) {
 			Message string
 			Changes []change
 		}
-		if failed(c, s.Agent.EditCatalog(c.Request.Context(), gin.H{"catalog": preview, "messages": row.Messages}, &answer)) {
+		if failed(c, s.Agent.EditCatalog(c.Request.Context(), gin.H{"catalog": preview, "messages": row.Messages, "request": in.Text}, &answer)) {
 			return
 		}
 		for _, v := range answer.Changes {

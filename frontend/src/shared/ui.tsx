@@ -7,7 +7,7 @@ export const statuses: Record<string, string> = {
 };
 export const stages: Record<string, string> = {
   accepted: '接收问题', intent: '识别意图', retrieval: '召回元数据', retrieved: '整理检索结果', planning: '生成查询计划',
-  tool: '调用问数工具', model_usage: '模型用量', memory: '应用会话默认条件', cache: '查询缓存', postgres: '查询数据库', query: '执行指标查询', clarification: '等待补充条件',
+  skills_selected: '选择 Skill', skill_loaded: '加载 Skill', tool: '调用问数工具', model_usage: '模型用量', memory: '应用会话默认条件', cache: '查询缓存', postgres: '查询数据库', query: '执行指标查询', clarification: '等待补充条件',
 };
 export const dimensionNames: Record<string, string> = {
   store: '门店', country: '国家或地区', sku: '商品编码', product: '商品', channel: '渠道', day: '日期', month: '月份',
