@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"github.com/c926694/Forgedata/backend/internal/agent"
 	"github.com/gin-gonic/gin"
@@ -9,6 +10,10 @@ import (
 )
 
 func (s *Server) agentRoutes(api *gin.RouterGroup) {
+	api.GET("/preferences", s.preferences)
+	api.PUT("/preferences", s.setPreference)
+	api.DELETE("/preferences/:dataset/:name", s.deletePreference)
+	api.POST("/runs/:id/feedback", s.runs)
 	api.POST("/query", s.stream)
 	api.GET("/runs", s.runs)
 	api.GET("/sql/results", s.runs)
@@ -47,12 +52,31 @@ func (s *Server) runs(c *gin.Context) {
 		fail(c, 404, "找不到运行记录")
 		return
 	}
+	if c.Request.Method == "POST" {
+		var f feedback
+		if !bind(c, &f) {
+			return
+		}
+		_, err = s.App.ExecContext(c, "INSERT INTO feedback VALUES(?,?,?) ON DUPLICATE KEY UPDATE rating=?,reason=?", id, f.Rating, f.Reason, f.Rating, f.Reason)
+		if !failed(c, err) {
+			c.JSON(200, f)
+		}
+		return
+	}
 	if c.FullPath() == "/api/runs/:id/evidence" {
 		evidence := rows[0].Evidence
 		if len(evidence) == 0 {
 			evidence = json.RawMessage("[]")
 		}
-		c.JSON(200, gin.H{"steps": evidence})
+		var f feedback
+		out := gin.H{"steps": evidence}
+		err = s.App.GetContext(c, &f, "SELECT rating,reason FROM feedback WHERE run_id=?", id)
+		if err == nil {
+			out["feedback"] = f
+		} else if err != sql.ErrNoRows && failed(c, err) {
+			return
+		}
+		c.JSON(200, out)
 		return
 	}
 	c.JSON(200, rows[0])

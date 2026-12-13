@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -73,6 +75,50 @@ func TestSession(t *testing.T) {
 	if len(rows) == 0 || rows[0].ID != item.ID || rows[0].Title != "测试会话" {
 		t.Fatal(rows)
 	}
+	t.Run("跨会话筛选与评价", func(t *testing.T) {
+		var dataset string
+		if err := d.App.Get(&dataset, "SELECT id FROM datasets WHERE tenant_id=? AND name LIKE 'UCI Online Retail II%' AND active_batch IS NOT NULL LIMIT 1", tenant); err != nil {
+			t.Fatal(err)
+		}
+		u, err := url.Parse(srv.URL + "/api/profile")
+		if err != nil {
+			t.Fatal(err)
+		}
+		current, err := s.Auth.Profile(t.Context(), jar.Cookies(u)[0].Value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := current.Authorize(tenant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var existing int
+		if err = d.App.Get(&existing, "SELECT COUNT(*) FROM preferences WHERE tenant_id=? AND account_id=? AND dataset_id=? AND name='country'", tenant, p.Account, dataset); err != nil {
+			t.Fatal(err)
+		}
+		if existing != 0 {
+			t.Skip("保留现有国家设置")
+		}
+		request("PUT", "preferences", tenant, map[string]string{"datasetId": dataset, "name": "country", "value": "France"}, 200, nil)
+		defer request("DELETE", "preferences/"+dataset+"/country", tenant, nil, 204, nil)
+		var settings []struct{ Value string }
+		request("GET", "preferences", tenant, nil, 200, &settings)
+		if len(settings) == 0 || settings[0].Value != "France" {
+			t.Fatal(settings)
+		}
+		result, err := s.Agent.Run(t.Context(), p, agent.Request{ConversationID: item.ID, DatasetID: dataset, Question: "按默认筛选条件查询订单数量"}, nil)
+		if err != nil || result.Status != "succeeded" || !strings.Contains(result.SQL, "France") {
+			t.Fatal(result, err)
+		}
+		path := "runs/" + result.ID
+		request("POST", path+"/feedback", tenant, feedback{1, "符合预期"}, 200, nil)
+		defer d.App.Exec("DELETE FROM feedback WHERE run_id=?", result.ID)
+		var evidence struct{ Feedback feedback }
+		request("GET", path+"/evidence", tenant, nil, 200, &evidence)
+		if evidence.Feedback.Rating != 1 {
+			t.Fatal(evidence)
+		}
+	})
 	request("POST", "logout", "", nil, 204, nil)
 	request("GET", "profile", "", nil, 401, nil)
 	if _, err := d.Reader.Exec("UPDATE retail_lines SET quantity=quantity WHERE 0"); err == nil {

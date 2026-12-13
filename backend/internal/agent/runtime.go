@@ -57,15 +57,16 @@ type Runtime struct {
 type execution struct {
 	*Runtime
 	Request
-	scope    query.Scope
-	history  []Turn
-	matches  retrieval.Matches
-	id       string
-	route    string
-	events   []Event
-	evidence []Evidence
-	notify   func(Event)
-	mu       sync.Mutex
+	scope       query.Scope
+	history     []Turn
+	preferences []struct{ Name, Value string }
+	matches     retrieval.Matches
+	id          string
+	route       string
+	events      []Event
+	evidence    []Evidence
+	notify      func(Event)
+	mu          sync.Mutex
 }
 
 func (r *execution) event(stage string, d Data) {
@@ -110,6 +111,8 @@ func (rt *Runtime) Run(parent context.Context, p identity.Principal, req Request
 	r := &execution{Runtime: rt, Request: req, id: uuid.NewString(), scope: scope, notify: notify, evidence: []Evidence{}}
 	if req.Editor != nil {
 		r.scope.Day = req.Editor.Day
+	} else if err = rt.Engine.DB.App.SelectContext(ctx, &r.preferences, "SELECT name,value FROM preferences WHERE tenant_id=? AND account_id=? AND dataset_id=?", p.Tenant, p.Account, req.DatasetID); err != nil {
+		return Result{}, err
 	}
 	if err = r.begin(ctx, p); err != nil {
 		return Result{}, err
