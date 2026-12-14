@@ -34,7 +34,7 @@ type ResultSection =
   | CombinedQueryResult
   | { kind: 'query_tables'; tables: (MetricQueryResult | CombinedQueryResult)[] }
   | { kind: 'historical_results'; recalculated?: boolean; items: {
-    result: MetricQueryResult; requested: { from: string; to: string }; source: { runId: string; index: number; at: string };
+    result: MetricQueryResult | CombinedQueryResult; requested?: { from: string; to: string }; source: { runId: string; index: number; at: string };
   }[] }
   | { kind: 'preference_proposal'; datasetId: string; name: string; value: string }
   | { kind: 'query_group'; results: MetricQueryResult[] }

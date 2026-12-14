@@ -11,15 +11,16 @@ type role struct{ Name, Prompt string }
 
 var agents = map[string]role{
 
-	"results.query": {"ResultAgent", "使用 SQLite 分析浏览器中的 results 表。"},
-	"campaign":      {"CampaignAgent", "核对营销活动销量、核销和受众表现。"},
-	"edit_catalog":  {"CatalogAgent", "根据成员要求编辑目录副本。"},
-	"diagnose":      {"DiagnosisAgent", "分析失败的只读数据任务，给出人工审核建议。"},
-	"sql.generate":  {"SQLAgent", "按请求生成单表只读 MySQL 查询或解释 SQL。"},
-	"sql.repair":    {"SQLAgent", "修正被拒绝的候选查询。"},
-	"sql.review":    {"ReviewAgent", "独立审核 SQL。"},
-	"analysis.plan": {"AnalysisAgent", "根据证据安排分析任务。"},
-	"result.review": {"ReviewAgent", "审核分析结论。"},
+	"history.select": {"HistoryAgent", "从授权历史查询摘要中选择与问题相关的结果和列。"},
+	"results.query":  {"ResultAgent", "使用 SQLite 分析浏览器中的 results 表。"},
+	"campaign":       {"CampaignAgent", "核对营销活动销量、核销和受众表现。"},
+	"edit_catalog":   {"CatalogAgent", "根据成员要求编辑目录副本。"},
+	"diagnose":       {"DiagnosisAgent", "分析失败的只读数据任务，给出人工审核建议。"},
+	"sql.generate":   {"SQLAgent", "按请求生成单表只读 MySQL 查询或解释 SQL。"},
+	"sql.repair":     {"SQLAgent", "修正被拒绝的候选查询。"},
+	"sql.review":     {"ReviewAgent", "独立审核 SQL。"},
+	"analysis.plan":  {"AnalysisAgent", "根据证据安排分析任务。"},
+	"result.review":  {"ReviewAgent", "审核分析结论。"},
 }
 
 func (rt *Runtime) EditCatalog(ctx context.Context, input Data, out any) error {

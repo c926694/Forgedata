@@ -39,8 +39,8 @@ export function ResultView({ result, confirm, inspect, tableOnly }: {
       <div className="result-foot">
         <span>{result.recalculated ? '沿用历史条件重新计算' : '引用历史结果'}</span>
         <span>原运行时间 {dateTime(source.at)}</span>
-        {item.batch.id && <span>数据批次 {item.batch.id.slice(0, 8)}</span>}
-        {(requested.from !== item.plan.from || requested.to !== item.plan.to) &&
+        {item.kind==='query' && item.batch.id && <span>数据批次 {item.batch.id.slice(0, 8)}</span>}
+        {item.kind==='query' && requested && (requested.from !== item.plan.from || requested.to !== item.plan.to) &&
           <span>请求范围 {requested.from} 至 {requested.to}</span>}
         {inspect && <button type="button" className="text-button" onClick={() => inspect(source.runId)}>查看原运行</button>}
       </div>

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/c926694/Forgedata/backend/internal/agent/history"
 	"github.com/c926694/Forgedata/backend/internal/agent/llm"
 	"github.com/c926694/Forgedata/backend/internal/config"
 	"github.com/c926694/Forgedata/backend/internal/infra/mysql"
@@ -152,6 +153,52 @@ func TestAgent(t *testing.T) {
 	}
 	if claimed < 2 {
 		t.Fatal("未并发执行独立查询")
+	}
+	first := ask("仅查询法国2011年11月销量，返回一列合计。")
+	second := ask("仅查询法国2011年12月销量，返回一列合计。")
+	saved := ask("回看前面查过的法国2011年11月和12月销量，把这两项并排列出来，不要重算。")
+	original, ok := saved.Payload.(history.Results)
+	if !ok || len(original.Items) != 2 || original.Recalculated {
+		t.Fatalf("回看失败 %s", saved.Message)
+	}
+	for _, item := range original.Items {
+		if item.Source["runId"] != first.ID && item.Source["runId"] != second.ID {
+			t.Fatal(item.Source)
+		}
+	}
+	replay := ask("把这两项都换成日本，分别重新计算。")
+	rebuilt, ok := replay.Payload.(history.Results)
+	if !ok || len(rebuilt.Items) != 2 || !rebuilt.Recalculated {
+		t.Fatalf("重算失败 %s", replay.Message)
+	}
+	multi := ask("仅查询法国2011年11月的销量和订单量，返回两列。")
+	if multi.Status != "succeeded" {
+		t.Fatal(multi)
+	}
+	partial := ask("只展示刚才那次查询里的订单量这一列，不要重算。")
+	partialHist, ok := partial.Payload.(history.Results)
+	if !ok || len(partialHist.Items) != 1 || partialHist.Recalculated || len(partialHist.Items[0].Result.Columns) != 1 || partialHist.Items[0].Source["runId"] != multi.ID {
+		t.Fatalf("部分列回看失败 %+v", partial)
+	}
+	otherConv := uuid.NewString()
+	if _, err = db.App.ExecContext(ctx, "INSERT INTO conversations(id,tenant_id,account_id,title) VALUES(?,?,?,'跨会话测试')", otherConv, p.Tenant, p.Account); err != nil {
+		t.Fatal(err)
+	}
+	otherReq := Request{DatasetID: req.DatasetID, ConversationID: otherConv, Question: "回看刚才查过的法国2011年11月和12月销量，两项并排列出来。"}
+	blockedCross, err := rt.Run(ctx, p, otherReq, nil)
+	if err != nil || blockedCross.Status != "clarification" {
+		t.Fatalf("未要求跨会话时应拒绝跨越会话 %+v %v", blockedCross, err)
+	}
+	otherReq.Question = "请从另一个会话找出之前查过的法国2011年11月和12月销量，两项并排列出，不要重算。"
+	crossRes, err := rt.Run(ctx, p, otherReq, nil)
+	crossHist, ok := crossRes.Payload.(history.Results)
+	if err != nil || crossRes.Status != "succeeded" || !ok || len(crossHist.Items) != 2 || crossHist.Recalculated {
+		t.Fatalf("明确跨会话回看失败 %+v %v", crossRes, err)
+	}
+	prefRes := ask("以后帮我把默认查询国家设为法国。")
+	prefPayload, ok := prefRes.Payload.(Data)
+	if !ok || prefPayload["kind"] != "preference_proposal" || prefPayload["name"] != "country" || prefPayload["value"] != "France" {
+		t.Fatalf("默认条件提议失败 %+v", prefRes)
 	}
 	req.Question = "查询销量"
 	cancelled, err := rt.Run(ctx, p, req, func(e Event) {
