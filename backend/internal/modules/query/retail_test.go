@@ -56,7 +56,25 @@ func TestOnlineRetailII(t *testing.T) {
 	if err != nil || !table.Cached {
 		t.Fatal("缓存未命中", err)
 	}
+	first, more, err := e.DimensionValues(ctx, scope, "sku", 1, Plan{})
+	if err != nil || !more || len(first) != 50 {
+		t.Fatal(len(first), more, err)
+	}
+	second, _, err := e.DimensionValues(ctx, scope, "sku", 2, Plan{})
+	if err != nil || len(second) != 50 || first[49] == second[0] {
+		t.Fatal(second, err)
+	}
 	scope.Stores = []string{"France"}
+	countries, more, err := e.DimensionValues(ctx, scope, "country", 1, Plan{})
+	if err != nil || more || len(countries) != 1 || countries[0] != "France" {
+		t.Fatal(countries, more, err)
+	}
+	scope.Catalog = Metrics
+	scope.RequireMatches = true
+	empty, err := e.Metric(ctx, scope, Plan{MetricID: "units", From: "2020-01-01"})
+	if err != nil || len(empty.Rows) != 0 {
+		t.Fatal(empty.Rows, err)
+	}
 	table, err = e.Execute(ctx, scope, "SELECT DISTINCT store FROM retail_lines")
 	if err != nil || len(table.Rows) != 1 || table.Rows[0]["store"] != "France" {
 		t.Fatal(table, err)

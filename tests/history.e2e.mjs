@@ -59,6 +59,14 @@ test('历史结果回看、逐项重算、跨会话边界、部分列回看、�
       return result;
     }
 
+    const metrics = await ask('列出当前数据集可以查询的全部指标。');
+    assert.equal(metrics.payload?.kind, 'metric_list', metrics.message);
+    assert.ok(metrics.payload.metrics.some(m => m.id === 'units'));
+    const comparison = await ask('比较全部历史销量，法国为本期，日本为对照，计算销量差额和变化率。');
+    assert.equal(comparison.payload?.kind, 'metric_comparison', comparison.message);
+    assert.equal(comparison.payload.current.value, 275288);
+    assert.equal(comparison.payload.baseline.value, 33327);
+    assert.equal(comparison.payload.difference, 241961);
     const nov = await ask('仅查询法国2011年11月销量，返回一列合计。');
     const dec = await ask('仅查询法国2011年12月销量，返回一列合计。');
     assert.equal(nov.status, 'succeeded', nov.message);
@@ -130,6 +138,9 @@ test('历史结果回看、逐项重算、跨会话边界、部分列回看、�
     const revoked = await ask('回看前面查过的法国2011年11月和12月销量，把这两项并排列出来。');
     assert.equal(revoked.status, 'clarification', revoked.message);
     assert.equal(revoked.payload, undefined);
+    const countries = await ask('列出我有权查看的全部国家取值，第一页。');
+    assert.equal(countries.payload?.kind, 'dimension_list', countries.message);
+    assert.deepEqual(countries.payload.values, ['France']);
     const oldRun = await fetch(base + '/api/runs/' + dec.id, { headers: user });
     assert.equal(oldRun.status, 404);
     const ownResults = await json('/sql/results', user);
