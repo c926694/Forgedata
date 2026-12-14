@@ -133,6 +133,7 @@ func scopeKey(stores []string) string {
 }
 
 func (rt *Runtime) Run(parent context.Context, p authctx.Principal, req Request, notify func(Event)) (Result, error) {
+	runStart := time.Now()
 	ctx, cancel := context.WithTimeout(parent, 150*time.Second)
 	defer cancel()
 
@@ -190,7 +191,16 @@ func (rt *Runtime) Run(parent context.Context, p authctx.Principal, req Request,
 	}
 	r.event("run."+result.Status, Data{"runId": r.id})
 
-	metrics.Runs.WithLabelValues(result.Status).Inc()
+	origin := "query"
+	if req.EvaluationBatch != "" {
+		origin = "evaluation"
+	}
+	metrics.Runs.WithLabelValues(origin, result.Status).Inc()
+	stageStatus := "success"
+	if result.Status == "failed" {
+		stageStatus = "failed"
+	}
+	metrics.StageDuration.WithLabelValues("run", stageStatus).Observe(time.Since(runStart).Seconds())
 
 	// 取消后仍需保存最终状态。
 	save, stop := context.WithTimeout(context.WithoutCancel(parent), 5*time.Second)

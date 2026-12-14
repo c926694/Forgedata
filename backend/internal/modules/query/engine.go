@@ -234,11 +234,11 @@ func (e Engine) Execute(ctx context.Context, s Scope, statement string) (Table, 
 	var t Table
 	q, args, err := s.prepare(statement)
 	if err != nil {
-
+		metrics.ObserveStage("query", start, err)
 		return t, err
 	}
 	t, err = e.run(ctx, s, q, args, start)
-
+	metrics.ObserveStage("query", start, err)
 	return t, err
 }
 func (e Engine) run(ctx context.Context, s Scope, q string, args []any, start time.Time) (Table, error) {

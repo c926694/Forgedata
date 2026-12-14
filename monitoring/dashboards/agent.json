@@ -1,96 +1,155 @@
 {
   "uid": "forgedata-go",
-  "title": "Forgedata 问数服务",
+  "title": "Forgedata 运行总览",
   "schemaVersion": 39,
-  "refresh": "10s",
+  "refresh": "30s",
+  "time": {
+    "from": "now-3h",
+    "to": "now"
+  },
   "panels": [
     {
+      "id": 1,
       "title": "服务可用性",
       "type": "timeseries",
-      "id": 1,
-      "gridPos": {
-        "x": 0,
-        "y": 0,
-        "w": 12,
-        "h": 9
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "forgedata-prometheus"
-      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" },
       "targets": [
         {
-          "expr": "up{job=~\"forgedata-.+\"}",
+          "refId": "A",
+          "expr": "up{job=~\"forgedata-api|forgedata-worker\"}",
           "legendFormat": "{{job}}",
-          "refId": "A"
+          "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" }
         }
-      ]
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
     },
     {
-      "title": "Agent 执行次数",
-      "type": "timeseries",
       "id": 2,
-      "gridPos": {
-        "x": 12,
-        "y": 0,
-        "w": 12,
-        "h": 9
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "forgedata-prometheus"
-      },
+      "title": "问数执行结果",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" },
       "targets": [
         {
-          "expr": "sum by(status) (forgedata_runs_total)",
+          "refId": "A",
+          "expr": "sum by (status) (rate(forgedata_runs_total{origin!=\"evaluation\"}[5m]))",
           "legendFormat": "{{status}}",
-          "refId": "A"
+          "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" }
         }
-      ]
+      ],
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] }
     },
     {
-      "title": "模型用量",
-      "type": "timeseries",
       "id": 3,
-      "gridPos": {
-        "x": 0,
-        "y": 9,
-        "w": 12,
-        "h": 9
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "forgedata-prometheus"
-      },
+      "title": "问数阶段 P95",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" },
       "targets": [
         {
-          "expr": "sum by(direction) (forgedata_model_tokens_total)",
-          "legendFormat": "{{direction}}",
-          "refId": "A"
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, stage) (rate(forgedata_stage_duration_seconds_bucket[5m])))",
+          "legendFormat": "{{stage}}",
+          "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" }
         }
-      ]
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] }
     },
     {
-      "title": "查询缓存",
-      "type": "timeseries",
       "id": 4,
-      "gridPos": {
-        "x": 12,
-        "y": 9,
-        "w": 12,
-        "h": 9
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "forgedata-prometheus"
-      },
+      "title": "查询缓存命中率",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" },
       "targets": [
         {
-          "expr": "sum by(hit) (forgedata_queries_total)",
-          "legendFormat": "命中 {{hit}}",
-          "refId": "A"
+          "refId": "A",
+          "expr": "sum(rate(forgedata_queries_total{hit=\"true\"}[5m])) / clamp_min(sum(rate(forgedata_queries_total[5m])), 0.000001)",
+          "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" }
         }
-      ]
+      ],
+      "fieldConfig": { "defaults": { "unit": "percentunit" }, "overrides": [] }
+    },
+    {
+      "id": 5,
+      "title": "数据发布距今",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - forgedata_last_publication_timestamp_seconds",
+          "legendFormat": "{{dataset}}",
+          "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" }
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] }
+    },
+    {
+      "id": 6,
+      "title": "待处理任务",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "forgedata_queued_jobs",
+          "legendFormat": "{{queue}}",
+          "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" }
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 7,
+      "title": "最早任务等待",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "forgedata_oldest_job_wait_seconds",
+          "legendFormat": "{{queue}}",
+          "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" }
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] }
+    },
+    {
+      "id": 8,
+      "title": "模型 Token 用量",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (direction) (increase(forgedata_model_tokens_total[15m]))",
+          "legendFormat": "{{direction}}",
+          "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" }
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 9,
+      "title": "后台任务失败",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 32 },
+      "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (queue) (increase(forgedata_jobs_total{status=\"failed\"}[15m]))",
+          "legendFormat": "{{queue}}",
+          "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" }
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
     }
   ]
 }

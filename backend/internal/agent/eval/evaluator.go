@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/c926694/Forgedata/backend/internal/agent"
+	"github.com/c926694/Forgedata/backend/internal/infra/metrics"
 	"github.com/c926694/Forgedata/backend/internal/modules/query"
 	"github.com/c926694/Forgedata/backend/internal/pkg/authctx"
 	"github.com/google/uuid"
@@ -48,7 +49,7 @@ func (r *Runner) Evaluate(ctx context.Context, t *asynq.Task) error {
 	}
 	report, err := r.runBatch(ctx, id)
 	if err != nil {
-
+		metrics.Jobs.WithLabelValues("evaluation", "failed").Inc()
 		_, saveErr := db.ExecContext(context.WithoutCancel(ctx), "UPDATE evaluations SET status='failed',error=?,finished_at=NOW() WHERE id=?", err.Error(), id)
 		if saveErr != nil {
 			return saveErr
@@ -56,6 +57,9 @@ func (r *Runner) Evaluate(ctx context.Context, t *asynq.Task) error {
 		return err
 	}
 	_, err = db.ExecContext(ctx, "UPDATE evaluations SET status='completed',report=?,finished_at=NOW() WHERE id=?", report, id)
+	if err == nil {
+		metrics.Jobs.WithLabelValues("evaluation", "succeeded").Inc()
+	}
 	return err
 }
 

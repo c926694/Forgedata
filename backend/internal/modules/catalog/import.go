@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/c926694/Forgedata/backend/internal/config"
+	"github.com/c926694/Forgedata/backend/internal/infra/metrics"
 	"github.com/c926694/Forgedata/backend/internal/modules/retrieval"
 	"github.com/hibiken/asynq"
 	"github.com/jmoiron/sqlx"
@@ -37,14 +38,18 @@ func (w ImportWorker) ProcessTask(ctx context.Context, t *asynq.Task) error {
 	}
 	err := w.publish(ctx, id, dataset)
 	if err != nil {
-
+		metrics.Jobs.WithLabelValues("import", "failed").Inc()
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 		defer cancel()
 		_, statusErr := w.DB.ExecContext(cleanup, "UPDATE batches SET status='failed',error=LEFT(?,512) WHERE id=?", err.Error(), id)
 		_, removeErr := w.DB.ExecContext(cleanup, "DELETE FROM retail_lines WHERE batch_id=?", id)
 		return errors.Join(err, statusErr, removeErr)
 	}
-
+	metrics.Jobs.WithLabelValues("import", "succeeded").Inc()
+	var datasetName string
+	if w.DB.GetContext(ctx, &datasetName, "SELECT name FROM datasets WHERE id=?", dataset) == nil && datasetName != "" {
+		metrics.LastPublication.WithLabelValues(datasetName).Set(float64(time.Now().UTC().Unix()))
+	}
 	return os.Remove(w.Cfg.ImportFile(id))
 }
 

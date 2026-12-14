@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/c926694/Forgedata/backend/internal/agent/eval"
+	"github.com/c926694/Forgedata/backend/internal/infra/metrics"
 	"github.com/c926694/Forgedata/backend/internal/modules/catalog"
 	"github.com/c926694/Forgedata/backend/internal/modules/development"
 	"github.com/c926694/Forgedata/backend/internal/modules/retrieval"
@@ -21,6 +22,7 @@ func (a *App) RunWorker(ctx context.Context) error {
 	if err := retrieval.Catalog(ctx); err != nil {
 		return fmt.Errorf("初始化检索目录: %w", err)
 	}
+	metrics.StartCollector(ctx, a.DB.App, a.RedisOpt)
 
 	metricsListener, err := net.Listen("tcp", a.Config.WorkerMetrics)
 	if err != nil {

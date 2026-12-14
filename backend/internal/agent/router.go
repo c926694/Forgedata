@@ -11,6 +11,7 @@ import (
 
 	"github.com/c926694/Forgedata/backend/internal/agent/blackboard"
 	"github.com/c926694/Forgedata/backend/internal/agent/history"
+	"github.com/c926694/Forgedata/backend/internal/infra/metrics"
 	"github.com/c926694/Forgedata/backend/internal/modules/query"
 	"github.com/c926694/Forgedata/backend/internal/modules/retrieval"
 	"github.com/google/uuid"
@@ -73,7 +74,9 @@ func (r *execution) execute(ctx context.Context) (Result, error) {
 	r.event("route.selected", Data{"route": r.route})
 
 	if !r.scope.IsMarketing() && (r.route == "query" || r.route == "analysis" || r.route == "generate_sql") {
+		recallStart := time.Now()
 		matches, err := retrieval.Search(ctx, r.scope, r.Question)
+		metrics.ObserveStage("recall", recallStart, err)
 		if err != nil {
 			return Result{}, err
 		}

@@ -1,0 +1,278 @@
+{
+  "apiVersion": 1,
+  "groups": [
+    {
+      "orgId": 1,
+      "name": "Forgedata",
+      "folder": "Forgedata",
+      "interval": "30s",
+      "rules": [
+        {
+          "uid": "forgedata-unavailable",
+          "title": "服务采集不可用",
+          "condition": "B",
+          "for": "1m",
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "annotations": {
+            "summary": "服务采集不可用",
+            "description": "检查 API 或 Worker 进程及其监听端口。",
+            "__dashboardUid__": "forgedata-go",
+            "__panelId__": "1"
+          },
+          "labels": {
+            "application": "forgedata"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "queryType": "",
+              "relativeTimeRange": { "from": 300, "to": 0 },
+              "datasourceUid": "forgedata-prometheus",
+              "model": {
+                "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" },
+                "expr": "up{job=~\"forgedata-api|forgedata-worker\"} == bool 0",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "queryType": "",
+              "relativeTimeRange": { "from": 0, "to": 0 },
+              "datasourceUid": "__expr__",
+              "model": {
+                "datasource": { "type": "__expr__", "uid": "__expr__" },
+                "type": "threshold",
+                "expression": "A",
+                "refId": "B",
+                "conditions": [
+                  {
+                    "evaluator": { "params": [0], "type": "gt" },
+                    "operator": { "type": "and" },
+                    "query": { "params": ["B"] },
+                    "reducer": { "params": [], "type": "last" },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "forgedata-run-errors",
+          "title": "问数失败率升高",
+          "condition": "B",
+          "for": "3m",
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "annotations": {
+            "summary": "问数失败率升高",
+            "description": "按运行 ID 检查模型、检索及查询阶段。",
+            "__dashboardUid__": "forgedata-go",
+            "__panelId__": "2"
+          },
+          "labels": {
+            "application": "forgedata"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "queryType": "",
+              "relativeTimeRange": { "from": 300, "to": 0 },
+              "datasourceUid": "forgedata-prometheus",
+              "model": {
+                "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" },
+                "expr": "((sum(increase(forgedata_runs_total{origin!=\"evaluation\",status=\"failed\"}[5m])) / clamp_min(sum(increase(forgedata_runs_total{origin!=\"evaluation\",status=~\"succeeded|failed\"}[5m])), 1)) > bool 0.1) and (sum(increase(forgedata_runs_total{origin!=\"evaluation\",status=~\"succeeded|failed\"}[5m])) >= 10)",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "queryType": "",
+              "relativeTimeRange": { "from": 0, "to": 0 },
+              "datasourceUid": "__expr__",
+              "model": {
+                "datasource": { "type": "__expr__", "uid": "__expr__" },
+                "type": "threshold",
+                "expression": "A",
+                "refId": "B",
+                "conditions": [
+                  {
+                    "evaluator": { "params": [0], "type": "gt" },
+                    "operator": { "type": "and" },
+                    "query": { "params": ["B"] },
+                    "reducer": { "params": [], "type": "last" },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "forgedata-run-latency",
+          "title": "问数延迟升高",
+          "condition": "B",
+          "for": "5m",
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "annotations": {
+            "summary": "问数延迟升高",
+            "description": "对照阶段耗时和运行详情，检查依赖及资源。",
+            "__dashboardUid__": "forgedata-go",
+            "__panelId__": "3"
+          },
+          "labels": {
+            "application": "forgedata"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "queryType": "",
+              "relativeTimeRange": { "from": 300, "to": 0 },
+              "datasourceUid": "forgedata-prometheus",
+              "model": {
+                "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" },
+                "expr": "(histogram_quantile(0.95, sum by (le, stage) (rate(forgedata_stage_duration_seconds_bucket[5m]))) > bool 30) and on(stage) (sum by (stage) (increase(forgedata_stage_duration_seconds_count[5m])) >= 10) and on(stage) sum by (stage) (forgedata_stage_duration_seconds_count{stage=\"run\"})",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "queryType": "",
+              "relativeTimeRange": { "from": 0, "to": 0 },
+              "datasourceUid": "__expr__",
+              "model": {
+                "datasource": { "type": "__expr__", "uid": "__expr__" },
+                "type": "threshold",
+                "expression": "A",
+                "refId": "B",
+                "conditions": [
+                  {
+                    "evaluator": { "params": [0], "type": "gt" },
+                    "operator": { "type": "and" },
+                    "query": { "params": ["B"] },
+                    "reducer": { "params": [], "type": "last" },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "forgedata-data-stale",
+          "title": "分析数据更新超时",
+          "condition": "B",
+          "for": "5m",
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "annotations": {
+            "summary": "分析数据更新超时",
+            "description": "查看最近数据批次和同步任务。",
+            "__dashboardUid__": "forgedata-go",
+            "__panelId__": "5"
+          },
+          "labels": {
+            "application": "forgedata"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "queryType": "",
+              "relativeTimeRange": { "from": 300, "to": 0 },
+              "datasourceUid": "forgedata-prometheus",
+              "model": {
+                "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" },
+                "expr": "time() - forgedata_last_publication_timestamp_seconds > bool 86400",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "queryType": "",
+              "relativeTimeRange": { "from": 0, "to": 0 },
+              "datasourceUid": "__expr__",
+              "model": {
+                "datasource": { "type": "__expr__", "uid": "__expr__" },
+                "type": "threshold",
+                "expression": "A",
+                "refId": "B",
+                "conditions": [
+                  {
+                    "evaluator": { "params": [0], "type": "gt" },
+                    "operator": { "type": "and" },
+                    "query": { "params": ["B"] },
+                    "reducer": { "params": [], "type": "last" },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "forgedata-queue-wait",
+          "title": "后台任务等待过久",
+          "condition": "B",
+          "for": "3m",
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "annotations": {
+            "summary": "后台任务等待过久",
+            "description": "查看待处理队列和 Worker 状态。",
+            "__dashboardUid__": "forgedata-go",
+            "__panelId__": "7"
+          },
+          "labels": {
+            "application": "forgedata"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "queryType": "",
+              "relativeTimeRange": { "from": 300, "to": 0 },
+              "datasourceUid": "forgedata-prometheus",
+              "model": {
+                "datasource": { "type": "prometheus", "uid": "forgedata-prometheus" },
+                "expr": "forgedata_oldest_job_wait_seconds > bool 180",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "queryType": "",
+              "relativeTimeRange": { "from": 0, "to": 0 },
+              "datasourceUid": "__expr__",
+              "model": {
+                "datasource": { "type": "__expr__", "uid": "__expr__" },
+                "type": "threshold",
+                "expression": "A",
+                "refId": "B",
+                "conditions": [
+                  {
+                    "evaluator": { "params": [0], "type": "gt" },
+                    "operator": { "type": "and" },
+                    "query": { "params": ["B"] },
+                    "reducer": { "params": [], "type": "last" },
+                    "type": "query"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

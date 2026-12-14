@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/c926694/Forgedata/backend/internal/config"
 	"github.com/c926694/Forgedata/backend/internal/infra/metrics"
@@ -36,6 +37,7 @@ func (c *Client) ModelName() string { return c.model }
 
 // Complete 发送结构化 JSON 请求并上报模型耗时与 Token 用量。
 func (c *Client) Complete(ctx context.Context, prompt string, input, out any) (map[string]any, error) {
+	start := time.Now()
 	raw, err := json.Marshal(input)
 	if err != nil {
 		return nil, err
@@ -49,7 +51,7 @@ func (c *Client) Complete(ctx context.Context, prompt string, input, out any) (m
 			openai.UserMessage(string(raw)),
 		},
 	}, option.WithJSONSet("response_format.type", "json_object"))
-
+	metrics.ObserveStage("model", start, err)
 	if err != nil {
 		return nil, err
 	}

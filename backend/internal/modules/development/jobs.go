@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
+
+	"github.com/c926694/Forgedata/backend/internal/infra/metrics"
 	"github.com/c926694/Forgedata/backend/internal/modules/query"
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
-	"time"
 )
 
 var ErrUpstream = errors.New("上游任务尚未完成")
@@ -78,7 +80,7 @@ func (r Runner) ProcessTask(ctx context.Context, t *asynq.Task) error {
 		err = fmt.Errorf("返回 %d 行，最低要求 %d 行", len(table.Rows), job.Min)
 	}
 	if err != nil {
-
+		metrics.Jobs.WithLabelValues("development", "failed").Inc()
 		_, updateErr := db.ExecContext(ctx, "UPDATE attempts SET state='failed',error=?,finished_at=UTC_TIMESTAMP(6) WHERE id=?", err.Error(), id)
 		return updateErr
 	}
@@ -87,6 +89,9 @@ func (r Runner) ProcessTask(ctx context.Context, t *asynq.Task) error {
 		return err
 	}
 	_, err = db.ExecContext(ctx, "UPDATE attempts SET state='succeeded',batch_id=?,result=?,finished_at=UTC_TIMESTAMP(6) WHERE id=?", scope.Batch, b, id)
+	if err == nil {
+		metrics.Jobs.WithLabelValues("development", "succeeded").Inc()
+	}
 	return err
 }
 
