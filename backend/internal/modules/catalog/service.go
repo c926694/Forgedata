@@ -217,13 +217,14 @@ func (s *Service) SaveDraftYAML(ctx context.Context, p authctx.Principal, datase
 	if err != nil {
 		return DraftResponse{}, err
 	}
-	n, err := s.store.UpdateCatalogDraft(ctx, datasetID, data, st.Revision)
+	n, err := s.store.UpdateCatalogDraft(ctx, datasetID, data, &yamlText, st.Revision)
 	if err != nil {
 		return DraftResponse{}, err
 	}
 	if n == 0 {
 		return DraftResponse{}, httputil.NewError(409, "目录已更新")
 	}
+	st.DraftYAML = &yamlText
 	st.Draft = data
 	st.Revision++
 	return buildDraftResponse(d, st)
@@ -256,7 +257,7 @@ func (s *Service) EditSingleItem(ctx context.Context, p authctx.Principal, datas
 	if err != nil {
 		return nil, err
 	}
-	n, err := s.store.UpdateCatalogDraft(ctx, datasetID, data, st.Revision)
+	n, err := s.store.UpdateCatalogDraft(ctx, datasetID, data, nil, st.Revision)
 	if err != nil {
 		return nil, err
 	}
@@ -357,14 +358,21 @@ func versionMetrics(previous []byte, doc query.Document) error {
 	return nil
 }
 
+func catalogYAML(original *string, doc []byte) (string, error) {
+	if original != nil {
+		return *original, nil
+	}
+	data, err := yaml.JSONToYAML(doc)
+	return string(data), err
+}
 func buildDraftResponse(d Dataset, st DraftState) (DraftResponse, error) {
-	body, err := yaml.JSONToYAML(st.Draft)
+	body, err := catalogYAML(st.DraftYAML, st.Draft)
 	if err != nil {
 		return DraftResponse{}, err
 	}
 	resp := DraftResponse{
 		Catalog:  json.RawMessage(st.Draft),
-		YAML:     string(body),
+		YAML:     body,
 		Revision: st.Revision,
 	}
 	if st.Published != nil || d.Batch != nil {
@@ -379,13 +387,13 @@ func buildDraftResponse(d Dataset, st DraftState) (DraftResponse, error) {
 				return DraftResponse{}, err
 			}
 		}
-		pub, err := yaml.JSONToYAML(raw)
+		pub, err := catalogYAML(st.PublishedYAML, raw)
 		if err != nil {
 			return DraftResponse{}, err
 		}
 		resp.Published = map[string]any{
 			"catalog":  json.RawMessage(raw),
-			"yaml":     string(pub),
+			"yaml":     pub,
 			"revision": st.PublishedRevision,
 			"batchId":  d.Batch,
 		}

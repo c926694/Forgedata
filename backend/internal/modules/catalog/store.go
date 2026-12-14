@@ -60,17 +60,17 @@ func (s *Store) EnsureCatalogState(ctx context.Context, datasetID string, defaul
 		return DraftState{}, err
 	}
 	var st DraftState
-	err := s.db.GetContext(ctx, &st, "SELECT revision,draft,published,published_revision FROM catalogs WHERE dataset_id=?", datasetID)
+	err := s.db.GetContext(ctx, &st, "SELECT revision,draft,published,published_revision,draft_yaml,published_yaml FROM catalogs WHERE dataset_id=?", datasetID)
 	return st, err
 }
 
 func (s *Store) PublishCatalog(ctx context.Context, datasetID string, revision int) error {
-	_, err := s.db.ExecContext(ctx, "UPDATE catalogs SET published=draft,published_revision=revision WHERE dataset_id=? AND revision=?", datasetID, revision)
+	_, err := s.db.ExecContext(ctx, "UPDATE catalogs SET published=draft,published_yaml=draft_yaml,published_revision=revision WHERE dataset_id=? AND revision=?", datasetID, revision)
 	return err
 }
 
-func (s *Store) UpdateCatalogDraft(ctx context.Context, datasetID string, draft []byte, expectedRevision int) (int64, error) {
-	res, err := s.db.ExecContext(ctx, "UPDATE catalogs SET draft=?,revision=revision+1 WHERE dataset_id=? AND revision=?", draft, datasetID, expectedRevision)
+func (s *Store) UpdateCatalogDraft(ctx context.Context, datasetID string, draft []byte, yamlText *string, expectedRevision int) (int64, error) {
+	res, err := s.db.ExecContext(ctx, "UPDATE catalogs SET draft=?,draft_yaml=?,revision=revision+1 WHERE dataset_id=? AND revision=?", draft, yamlText, datasetID, expectedRevision)
 	if err != nil {
 		return 0, err
 	}
@@ -115,7 +115,7 @@ func (s *Store) SaveProposalMutation(ctx context.Context, datasetID, proposalID 
 	}
 	defer tx.Rollback()
 	if saveCatalog {
-		res, err := tx.ExecContext(ctx, "UPDATE catalogs SET draft=?,revision=revision+1 WHERE dataset_id=? AND revision=?", catalogDraft, datasetID, catalogRev)
+		res, err := tx.ExecContext(ctx, "UPDATE catalogs SET draft=?,draft_yaml=NULL,revision=revision+1 WHERE dataset_id=? AND revision=?", catalogDraft, datasetID, catalogRev)
 		if err != nil {
 			return false, false, err
 		}

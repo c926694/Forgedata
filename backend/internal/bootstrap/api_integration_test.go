@@ -172,6 +172,19 @@ func TestSession(t *testing.T) {
 	if !strings.Contains(string(result), "交易市场") {
 		t.Fatal("缺少维度变更")
 	}
+	var draft struct {
+		YAML     string
+		Revision int
+	}
+	if err := json.Unmarshal(result, &draft); err != nil {
+		t.Fatal(err)
+	}
+	original := "# 交易市场目录说明\n" + draft.YAML
+	request("PUT", "admin/"+path+"/catalog-draft", tenant, map[string]any{"revision": draft.Revision, "yaml": original}, 200, nil)
+	request("GET", "admin/"+path+"/catalog-draft", tenant, nil, 200, &draft)
+	if draft.YAML != original {
+		t.Fatal("草稿未保留 YAML 原文")
+	}
 	var job struct{ ID string }
 	request("POST", "admin/development/save", tenant, map[string]any{"datasetId": ds.ID, "name": "订单计数", "layer": "ads", "sql": "SELECT COUNT(*) AS total FROM retail_lines"}, 201, &job)
 	defer app.DB.App.Exec("DELETE FROM jobs WHERE id=?", job.ID)

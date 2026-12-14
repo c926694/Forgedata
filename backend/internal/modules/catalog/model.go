@@ -24,10 +24,12 @@ type BatchRecord struct {
 }
 
 type DraftState struct {
-	Revision          int    `json:"revision"`
-	Draft             []byte `json:"-"`
-	Published         []byte `json:"-"`
-	PublishedRevision *int   `db:"published_revision" json:"-"`
+	DraftYAML         *string `db:"draft_yaml" json:"-"`
+	PublishedYAML     *string `db:"published_yaml" json:"-"`
+	Revision          int     `json:"revision"`
+	Draft             []byte  `json:"-"`
+	Published         []byte  `json:"-"`
+	PublishedRevision *int    `db:"published_revision" json:"-"`
 }
 
 type ItemEditInput struct {
