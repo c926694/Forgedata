@@ -4,9 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"github.com/c926694/Forgedata/backend/internal/identity"
 	"slices"
 	"time"
+
+	"github.com/c926694/Forgedata/backend/internal/pkg/authctx"
 )
 
 type Record struct {
@@ -23,21 +24,7 @@ type Record struct {
 	Finished  *time.Time      `db:"finished_at" json:"finished_at"`
 }
 
-func (r *execution) previous(ctx context.Context) (Result, error) {
-	var data []byte
-	err := r.Engine.DB.App.GetContext(ctx, &data, "SELECT result FROM runs WHERE tenant_id=? AND conversation_id=? AND dataset_id=? AND access_scope=? AND status='succeeded' AND result->'$.payload' IS NOT NULL ORDER BY created_at DESC LIMIT 1", r.scope.Tenant, r.ConversationID, r.DatasetID, scopeKey(r.scope.Stores))
-	if err == sql.ErrNoRows {
-		return Result{Status: "clarification", Message: "没有可回看的查询结果"}, nil
-	}
-	if err != nil {
-		return Result{}, err
-	}
-	var result Result
-	err = json.Unmarshal(data, &result)
-	r.event("history_reference", Data{"mode": "saved", "runId": result.ID})
-	return result, err
-}
-func (rt *Runtime) Records(ctx context.Context, p identity.Principal, id, conversation string) ([]Record, error) {
+func (rt *Runtime) Records(ctx context.Context, p authctx.Principal, id, conversation string) ([]Record, error) {
 	where, arg := "conversation_id=?", conversation
 	if id != "" {
 		where, arg = "id=?", id
@@ -49,7 +36,7 @@ func (rt *Runtime) Records(ctx context.Context, p identity.Principal, id, conver
 		args = append(args, arg)
 	}
 	var rows []Record
-	err := rt.Engine.DB.App.SelectContext(ctx, &rows, "SELECT id,dataset_id,access_scope,question,status,intent,events,COALESCE(result,'null') AS result,COALESCE(evidence,JSON_ARRAY()) AS evidence,created_at,finished_at FROM runs WHERE tenant_id=? AND account_id=? AND "+where+" ORDER BY created_at DESC LIMIT 100", args...)
+	err := rt.Engine.App.SelectContext(ctx, &rows, "SELECT id,dataset_id,access_scope,question,status,intent,events,COALESCE(result,'null') AS result,COALESCE(evidence,JSON_ARRAY()) AS evidence,created_at,finished_at FROM runs WHERE tenant_id=? AND account_id=? AND "+where+" ORDER BY created_at DESC LIMIT 100", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -62,10 +49,11 @@ func (rt *Runtime) Records(ctx context.Context, p identity.Principal, id, conver
 	}
 	return out, nil
 }
-func (r *execution) begin(ctx context.Context, p identity.Principal) error {
-	db := r.Engine.DB.App
+
+func (r *execution) begin(ctx context.Context, p authctx.Principal) error {
+	db := r.Engine.App
 	key := scopeKey(r.scope.Stores)
-	if r.ConversationID != "" && r.profile != "memory_disabled" {
+	if r.ConversationID != "" && r.Profile != "memory_disabled" {
 		err := db.SelectContext(ctx, &r.history, `SELECT question,result->>'$.message' AS message,COALESCE(result->>'$.sql','') AS `+"`sql`"+` FROM runs WHERE tenant_id=? AND account_id=? AND conversation_id=? AND dataset_id=? AND access_scope=? AND status='succeeded' ORDER BY created_at DESC LIMIT 6`, p.Tenant, p.Account, r.ConversationID, r.DatasetID, key)
 		if err != nil {
 			return err
@@ -92,6 +80,7 @@ func (r *execution) begin(ctx context.Context, p identity.Principal) error {
 	}
 	return tx.Commit()
 }
+
 func (r *execution) finish(ctx context.Context, result Result) error {
 	events, err := json.Marshal(r.events)
 	if err != nil {
@@ -105,7 +94,7 @@ func (r *execution) finish(ctx context.Context, result Result) error {
 	if err != nil {
 		return err
 	}
-	tx, err := r.Engine.DB.App.BeginTxx(ctx, nil)
+	tx, err := r.Engine.App.BeginTxx(ctx, nil)
 	if err != nil {
 		return err
 	}

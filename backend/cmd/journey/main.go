@@ -4,20 +4,30 @@ import (
 	"database/sql"
 	"encoding/csv"
 	"fmt"
-	"github.com/c926694/Forgedata/backend/internal/platform"
 	"io"
 	"log"
 	"os"
 	"strings"
+
+	"github.com/c926694/Forgedata/backend/internal/config"
+	"github.com/c926694/Forgedata/backend/internal/infra/mysql"
 )
 
 func main() {
-	db := platform.Open()
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatal(err)
+	}
+	db, err := mysql.Connect(cfg.MySQL)
+	if err != nil {
+		log.Fatal(err)
+	}
 	defer db.Close()
 	if err := publish(db.App.DB); err != nil {
 		log.Fatal(err)
 	}
 }
+
 func publish(db *sql.DB) error {
 	tx, err := db.Begin()
 	if err != nil {
@@ -31,6 +41,7 @@ func publish(db *sql.DB) error {
 	}
 	return tx.Commit()
 }
+
 func load(tx *sql.Tx, table string) error {
 	f, err := os.Open("../.local/" + table + ".csv")
 	if err != nil {

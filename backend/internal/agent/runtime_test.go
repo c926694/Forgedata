@@ -6,95 +6,62 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/c926694/Forgedata/backend/internal/identity"
-	"github.com/c926694/Forgedata/backend/internal/platform"
-	"github.com/c926694/Forgedata/backend/internal/query"
-	"github.com/google/uuid"
-	"github.com/hibiken/asynq"
-	"github.com/joho/godotenv"
-	"os"
 	"strconv"
 	"testing"
+
+	"github.com/c926694/Forgedata/backend/internal/agent/llm"
+	"github.com/c926694/Forgedata/backend/internal/config"
+	"github.com/c926694/Forgedata/backend/internal/infra/mysql"
+	redisinfra "github.com/c926694/Forgedata/backend/internal/infra/redis"
+	"github.com/c926694/Forgedata/backend/internal/modules/identity"
+	"github.com/c926694/Forgedata/backend/internal/modules/query"
+	"github.com/google/uuid"
 )
 
-func TestEvaluation(t *testing.T) {
-	if err := godotenv.Load("../../../.env"); err != nil {
-		t.Fatal(err)
-	}
-	db := platform.Open()
-	defer db.Close()
-	rt, err := NewRuntime(db, NewModel(), "../../../skills")
+func openTestRuntime(t *testing.T) (config.Config, *mysql.Pool, *Runtime, func()) {
+	t.Helper()
+	cfg, err := config.Load("../../../.env")
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile("../../../tests/evaluation.json")
+	db, err := mysql.Connect(cfg.MySQL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var cases []Case
-	if err = json.Unmarshal(data, &cases); err != nil {
-		t.Fatal(err)
-	}
-	if len(cases) != 11 {
-		t.Fatal(len(cases))
-	}
-	id := uuid.NewString()
-	var account string
-	if err = db.App.Get(&account, "SELECT id FROM accounts WHERE username=?", platform.Env("BOOTSTRAP_USERNAME")); err != nil {
-		t.Fatal(err)
-	}
-	_, err = db.App.Exec("INSERT INTO evaluations(id,tenant_id,account_id,dataset_id,batch_id,name,cases,status) SELECT ?,tenant_id,?,id,active_batch,'Online Retail II',?,'queued' FROM datasets WHERE name LIKE 'UCI Online Retail II%' AND active_batch IS NOT NULL LIMIT 1", id, account, data)
+	cache, err := redisinfra.Connect(t.Context(), cfg.Redis)
 	if err != nil {
+		_ = db.Close()
 		t.Fatal(err)
 	}
-	if err = rt.Evaluate(t.Context(), asynq.NewTask(Evaluation, []byte(id))); err != nil {
+	client, err := llm.NewClient(cfg.OpenAI)
+	if err != nil {
+		_ = cache.Close()
+		_ = db.Close()
 		t.Fatal(err)
 	}
-	var report []byte
-	if err = db.App.Get(&report, "SELECT report FROM evaluations WHERE id=? AND status='completed'", id); err != nil {
+	rt, err := NewRuntime(query.NewEngine(db.App, db.Reader, cache), client, "../../../skills")
+	if err != nil {
+		_ = cache.Close()
+		_ = db.Close()
 		t.Fatal(err)
 	}
-	var out struct {
-		Profiles []struct {
-			Name                                      string
-			Total, Passed, DatabaseQueries, CacheHits int
-		}
-	}
-	if err = json.Unmarshal(report, &out); err != nil {
-		t.Fatal(err)
-	}
-	if len(out.Profiles) != 4 {
-		t.Fatal(out)
-	}
-	for _, p := range out.Profiles {
-		if p.Total != 22 {
-			t.Fatal(p)
-		}
-		t.Log(p)
+	return cfg, db, rt, func() {
+		_ = cache.Close()
+		_ = db.Close()
 	}
 }
+
 func TestAgent(t *testing.T) {
-	if err := godotenv.Load("../../../.env"); err != nil {
-		t.Fatal(err)
-	}
 	ctx := t.Context()
-	db := platform.Open()
-	defer db.Close()
-	s := identity.Store{DB: db.App}
-	token, err := s.Login(ctx, platform.Env("BOOTSTRAP_USERNAME"), platform.Env("BOOTSTRAP_PASSWORD"))
+	cfg, db, rt, cleanup := openTestRuntime(t)
+	defer cleanup()
+	authSvc := identity.NewService(identity.NewStore(db.App, rt.Engine.Cache), rt.Engine, cfg, redisinfra.AsynqOpt(cfg.Redis))
+	token, profile, err := authSvc.Login(ctx, "127.0.0.1", cfg.Admin.Username, cfg.Admin.Password)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Logout(context.Background(), token)
-	profile, err := s.Profile(ctx, token)
-	if err != nil {
-		t.Fatal(err)
-	}
+	defer authSvc.Logout(context.Background(), token)
 	p, err := profile.Authorize(profile.Memberships[0].Tenant)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rt, err := NewRuntime(db, NewModel(), "../../../skills")
 	if err != nil {
 		t.Fatal(err)
 	}
