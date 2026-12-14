@@ -205,5 +205,17 @@ func (rt *Runtime) Run(parent context.Context, p authctx.Principal, req Request,
 	// 取消后仍需保存最终状态。
 	save, stop := context.WithTimeout(context.WithoutCancel(parent), 5*time.Second)
 	defer stop()
-	return result, r.finish(save, result)
+	if saveErr := r.finish(save, result); saveErr != nil {
+		return result, saveErr
+	}
+	// 评测需要区分模型服务异常和业务上预期的拒绝回答。
+	if req.EvaluationBatch != "" {
+		if ctx.Err() != nil {
+			return result, ctx.Err()
+		}
+		if err != nil {
+			return result, fmt.Errorf("评测运行 %s: %w", r.id, err)
+		}
+	}
+	return result, nil
 }
